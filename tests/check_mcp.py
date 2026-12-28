@@ -1,0 +1,55 @@
+"""Real MCP initialize, list, write, read and clean shutdown on isolated data."""
+
+import asyncio
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def test():
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(__file__).resolve().parents[1] / "scripts" / "server_mcp.py"
+        proc = StdioServerParameters(
+            command=sys.executable, args=["-X", "utf8", str(script), "--workspace", tmp]
+        )
+        async with stdio_client(proc) as (r, w), ClientSession(r, w) as ses:
+            await ses.initialize()
+            tools = (await ses.list_tools()).tools
+            print([t.name for t in tools])
+
+            async def call(name, **args):
+                result = await ses.call_tool(name, dict(key="demo", **args))
+                assert not result.isError, result
+                return result.structuredContent or json.loads(result.content[0].text)
+
+            await call("create_map", title="城市里的步行")
+            branches = [
+                dict(label=x, reason="先比较", next="查数据")
+                for x in ("路线", "遮阴", "等待", "照明", "座椅")
+            ]
+            result = await call(
+                "expand_node",
+                base=0,
+                anchor="@",
+                question="五个方向",
+                answer="五个方向",
+                branches=branches,
+            )
+            assert len(result["created"]) == 5
+            nid = result["created"][1]["id"]
+            await call("expand_node", base=1, anchor=nid, branches=branches[:2])
+            await call("decide_branch", base=2, node_id=nid, action="stop", reason="资源不足")
+            info = await call("read_map")
+            assert len(info["nodes"]) == 7 and info["nodes"][1]["state"] == "已终止"
+            await call("decide_branch", base=3, node_id=nid, action="reopen", reason="资源充足")
+            info = await call("read_branch", anchor=nid)
+            assert len(info["existing"]) == 2 and info["revision"] == 4
+            print("OK: 5 + 2 independent branches, stop, reopen and scoped read.")
+
+
+if __name__ == "__main__":
+    asyncio.run(test())

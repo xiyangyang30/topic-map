@@ -1,0 +1,9 @@
+[project]
+name = "topic-map-local"
+version = "0.2.0"
+description = "A local-first branching map for research questions and decisions."
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.14,<2"]
+
+[tool.uv]
+package = false

@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+选题导图/
+.live.json
+.lock
+*.log
+*.zip
+_site/
+node_modules/
+.DS_Store
+uv.lock

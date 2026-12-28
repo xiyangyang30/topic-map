@@ -1,0 +1,300 @@
+"""Topic Map local companion and backwards-compatible command line."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+
+import core as c
+import engine
+from core import directory, encode, load, locked, put, read, require, view
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def running(loc):
+    try:
+        obj = read(loc / ".live.json")
+        page = obj["url"]
+        if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/[a-f0-9]{40}/", page):
+            return None
+        with build_opener(ProxyHandler({}), NoRedirect()).open(page + "ping", timeout=0.8) as resp:
+            if obj.get("version") == 2 and resp.read(10) == b"topic-map":
+                return obj
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def serve(loc):
+    load(loc)
+    prefix = "/" + secrets.token_hex(20) + "/"
+    ai_slot = threading.BoundedSemaphore(1)
+    key = loc.name
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, code, body, typ="application/json", tag=None):
+            raw = (encode(body) if typ == "application/json" else body).encode("utf8")
+            self.send_response(code)
+            for k, v in [
+                ("Content-Type", typ + "; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Referrer-Policy", "no-referrer"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Cross-Origin-Resource-Policy", "same-origin"),
+                (
+                    "Content-Security-Policy",
+                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                ),
+                ("Content-Length", str(len(raw))),
+            ]:
+                self.send_header(k, v)
+            if tag:
+                self.send_header("ETag", tag)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            if self.headers.get("Host") != addr or self.path not in (
+                prefix,
+                prefix + "data",
+                prefix + "ping",
+            ):
+                return self.send_error(404)
+            server.active = time.monotonic()
+            try:
+                if self.path.endswith("/ping"):
+                    return self.reply(200, "topic-map", "text/plain")
+                if self.path == prefix:
+                    return self.reply(200, view(load(loc), "live"), "text/html")
+                meta = (loc / "记录.json").stat()
+                tag = f'"{meta.st_mtime_ns}-{meta.st_size}"'
+                if tag == self.headers.get("If-None-Match"):
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                self.reply(200, load(loc), tag=tag)
+            except (OSError, ValueError, KeyError, TypeError):
+                self.send_error(503)
+
+        def do_POST(self):
+            if (
+                self.headers.get("Host") != addr
+                or self.path != prefix + "write"
+                or self.headers.get("Origin") != "http://" + addr
+                or self.headers.get("X-Topic-Map") != "2"
+                or self.headers.get_content_type() != "application/json"
+            ):
+                return self.reply(403, {"error": "不接受跨站请求"})
+            server.active = time.monotonic()
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                require(0 < size <= 480000, "数据过大或为空")
+                obj = json.loads(self.rfile.read(size))
+                base = obj["base"]
+                action = obj["action"]
+                i = obj.get("anchor", "@")
+                if action == "ask":
+                    d = load(loc)
+                    c.check_rev(d, base)
+                    require(ai_slot.acquire(False), "已有问题正在回答，请稍候")
+                    try:
+                        r = engine.ask(d, i, obj["question"], obj["count"])
+                    finally:
+                        ai_slot.release()
+                    return self.reply(200, r)
+                if action == "new":
+                    new_id = "map-" + secrets.token_hex(6)
+                    c.commit(new_id, 0, [], obj["title"], create_only=True)
+                    return self.reply(200, panel(directory(new_id), new_id))
+
+                def build(d, nodes):
+                    if action == "expand":
+                        return c.branch_event(
+                            nodes,
+                            i,
+                            obj["branches"],
+                            obj.get("question", ""),
+                            obj.get("answer", ""),
+                            "助手建议" if obj.get("answer") else "用户判断",
+                        )
+                    if action in ("stop", "reopen"):
+                        return c.decision(
+                            nodes, i, action, obj.get("reason", ""), obj.get("detail", "")
+                        )
+                    if action == "edit":
+                        c.require_open(nodes, i)
+                        require(i in nodes and obj["state"] in c.STATES[:-1], "请选择有效状态")
+                        return {
+                            "stage": "修改判断",
+                            "summary": obj["label"],
+                            "changes": [
+                                dict(
+                                    id=i,
+                                    label=obj["label"],
+                                    source="用户判断",
+                                    state=obj["state"],
+                                    reason=obj["reason"],
+                                    next=obj["next"],
+                                )
+                            ],
+                        }
+                    raise ValueError("未知操作")
+
+                self.reply(200, c.commit(key, base, build))
+            except c.Conflict as e:
+                self.reply(409, {"error": str(e)})
+            except ValueError as e:
+                self.reply(400, {"error": str(e)[:190]})
+            except (KeyError, AttributeError, TypeError, IndexError):
+                self.reply(400, {"error": "提交内容不完整"})
+            except OSError:
+                self.reply(503, {"error": "本地操作失败，请检查服务或文件权限。"})
+
+    ready = loc / ".live.json"
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        addr = "127.0.0.1:" + str(server.server_port)
+        url = "http://" + addr + prefix
+        server.active = time.monotonic()
+        server.timeout = 3
+        info = {"url": url, "pid": os.getpid(), "version": 2}
+        put(ready, encode(info))
+        try:
+            while time.monotonic() - server.active < 1200 and ready.exists() and read(ready) == info:
+                server.handle_request()
+        finally:
+            if ready.exists() and read(ready) == info:
+                ready.unlink(missing_ok=True)
+
+
+def panel(loc, key):
+    load(loc)
+    with locked(loc):
+        info = running(loc)
+        if info:
+            return dict(info, new=False)
+        opts = (
+            {"creationflags": subprocess.CREATE_NO_WINDOW}
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), "_serve", key],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            **opts,
+        )
+        for _ in range(100):
+            time.sleep(0.08)
+            info = running(loc)
+            if info:
+                return dict(info, new=True)
+            if proc.poll() is not None:
+                break
+        raise ValueError("本地预览未启动。离线导图仍可打开，恢复后使用 live 重新连接。")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "action",
+        choices=[
+            "list",
+            "show",
+            "init",
+            "update",
+            "render",
+            "live",
+            "stop",
+            "_serve",
+            "demo",
+            "import",
+            "decide",
+        ],
+    )
+    ap.add_argument("--action", dest="decision", choices=["stop", "reopen"])
+    ap.add_argument("--node")
+    ap.add_argument("--reason", default="")
+    ap.add_argument("key", nargs="?")
+    ap.add_argument("--base", type=int)
+    ap.add_argument("--input", default="-")
+    ap.add_argument("--title")
+    ap.add_argument("--retro", action="store_true")
+    a = ap.parse_args()
+    if a.action == "list":
+        return c.listing()
+    if a.action == "demo":
+        a.key = a.key or "demo"
+        if not (directory(a.key) / "记录.json").exists():
+            d = read(c.HOME / "assets" / "example.json")
+            c.commit(a.key, 0, d["events"], d["title"], retro=True, create_only=True)
+    require(a.key, "缺少主题代号")
+    loc = directory(a.key)
+    if a.action == "decide":
+        require(a.decision and a.node, "请指定 --node 和 --action")
+        d = c.commit(a.key, a.base, lambda _, nodes: c.decision(nodes, a.node, a.decision, a.reason))
+        return {"revision": len(d["events"]), "summary": d["events"][-1]["summary"]}
+    if a.action == "show":
+        return c.info(load(loc))
+    if a.action in ("update", "init", "import"):
+        if a.action == "init":
+            d = c.commit(a.key, 0, [], a.title, create_only=True)
+        else:
+            raw = json.loads(
+                (sys.stdin.buffer.read() if a.input == "-" else Path(a.input).read_bytes()).decode(
+                    "utf-8-sig"
+                )
+            )
+            if a.action == "import":
+                c.materialize(raw)
+                with locked(loc):
+                    require(
+                        not (loc / "记录.json").exists() and not (loc / "导图.html").exists(),
+                        "只能导入新图",
+                    )
+                    d = c.save(loc, raw)
+            else:
+                d = c.commit(a.key, a.base, raw, a.title, a.retro)
+        return dict(
+            title=d["title"],
+            revision=len(d["events"]),
+            nodes=len(c.materialize(d)),
+            path=str(loc / "导图.html"),
+        )
+    if a.action == "render":
+        with locked(loc):
+            put(loc / "导图.html", view(load(loc)))
+        return str(loc / "导图.html")
+    if a.action == "_serve":
+        return serve(loc)
+    if a.action == "stop":
+        (loc / ".live.json").unlink(missing_ok=True)
+        return "已断开，记录保留"
+    return panel(loc, a.key)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf8")
+    sys.stderr.reconfigure(encoding="utf8")
+    try:
+        print(encode(main()))
+    except (OSError, KeyError, ValueError, IndexError, TypeError, AttributeError) as e:
+        print("操作未完成 · " + str(e), file=sys.stderr)
+        sys.exit(2)
