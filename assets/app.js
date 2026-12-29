@@ -6,8 +6,21 @@
     space = $('space');
   const live = document.body.dataset.mode === 'live',
     demo = document.body.dataset.mode === 'demo';
-  if (live) $('provider').removeAttribute('for');
-  const key = 'topic-map-v2:' + location.pathname;
+  if (live) {
+    $('provider').removeAttribute('for');
+    $('library').hidden = true;
+    $('promptCopy').hidden = true;
+  }
+  const modes = JSON.parse($('modes').textContent);
+  const modeOf = (d) => (Object.hasOwn(d, 'mode') ? d.mode : 'research');
+  const profile = () => modes[modeOf(doc)];
+  const legacy = 'topic-map-v2:' + location.pathname;
+  const scope = 'topic-map-v3:' + encodeURIComponent(location.pathname) + ':';
+  const localPrefix = scope + 'map:';
+  const seedKey = localPrefix + 'original';
+  const activeKey = scope + 'active';
+  const validKey = (k) => k === legacy || k?.startsWith(localPrefix);
+  let key = seedKey;
   const esc = (s) =>
     String(s ?? '').replace(
       /[&<>"']/g,
@@ -76,6 +89,10 @@
   const colors = ['#326859', '#916637', '#47667a', '#845d52', '#677042', '#42676b', '#76617a'],
     syms = ['layers', 'target', 'compass', 'route', 'bars', 'orbit', 'fork'];
   const states = {
+    待探索: '#456668',
+    进行中: '#376180',
+    优先考虑: '#915b22',
+    已完成: '#2e705a',
     优先核查: '#915b22',
     待探究: '#456668',
     已选定: '#135743',
@@ -84,15 +101,27 @@
     已排除: '#984736',
     已终止: '#795858',
   };
+  function availableStates(current, filter = false) {
+    const research = modeOf(doc) === 'research';
+    const excluded = research
+      ? ['待探索', '优先考虑', '进行中', '已完成']
+      : ['优先核查', '待探究', '已查明'];
+    return Object.keys(states).filter(
+      (s) =>
+        (filter || s !== '已终止') &&
+        (!excluded.includes(s) || s === current || (filter && stats[s])),
+    );
+  }
   const real = (id) => id !== R && !id.startsWith('#');
   const title = (id) => items.get(id)?.label || doc.title;
   const cut = (s, k = 20) => (s.length > k ? s.slice(0, k) + '…' : s);
   function sync(text, ok = true) {
     $('sync').textContent = text;
+    $('sync').title = text;
     $('sync').style.setProperty('--dot', ok ? '#4a826c' : '#bd7c3a');
   }
   function status() {
-    sync(live ? '实时同步' : demo ? '本地演示' : '离线副本');
+    sync(live ? '实时同步' : demo ? '本机保存' : '离线副本');
   }
   function toast(msg, fn, label = '查看回答') {
     clearTimeout(timer);
@@ -111,8 +140,21 @@
     timer = setTimeout(() => (t.hidden = true), fn ? 9500 : 3600);
   }
   function index(d) {
-    if (d.schema !== 1 || !Array.isArray(d.events) || typeof d.title !== 'string' || !d.title.trim())
+    if (
+      d.schema !== 1 ||
+      !Array.isArray(d.events) ||
+      typeof d.title !== 'string' ||
+      !d.title.trim()
+    )
       throw Error('请选择导出的导图 JSON');
+    if (
+      typeof modeOf(d) !== 'string' ||
+      !Object.hasOwn(modes, modeOf(d)) ||
+      typeof (d.background ?? '') !== 'string' ||
+      (d.background || '').length > 2000 ||
+      d.title.length > 160
+    )
+      throw Error('对话方式或背景格式无效');
     const map = new Map([[R, { id: R, label: d.title }]]),
       kids = new Map([[R, []]]),
       counts = {};
@@ -166,14 +208,28 @@
     items = map;
     children = kids;
     stats = counts;
-    document.title = d.title + ' · 选题导图';
+    document.title = d.title + ' · 对话导图';
     if (!map.has(focus)) focus = R;
     if (!map.has(selected)) selected = focus;
   }
+  function storedMap(k) {
+    if (!validKey(k)) throw Error('导图不在当前页面的列表里');
+    const raw = localStorage.getItem(k);
+    if (raw) return JSON.parse(raw);
+    if (k === seedKey) return seed;
+    throw Error('未找到该导图');
+  }
   try {
-    index(!live && localStorage.getItem(key) ? JSON.parse(localStorage.getItem(key)) : seed);
+    if (!live) {
+      const last = localStorage.getItem(activeKey);
+      if (validKey(last)) key = last;
+      else if (localStorage.getItem(legacy)) key = legacy;
+    }
+    index(live ? seed : storedMap(key));
   } catch {
+    key = seedKey;
     index(seed);
+    toast('暂时无法读取本机副本，已打开初始图。请检查浏览器存储。');
   }
   function box(id, x, y, w, h, kind, compact = false) {
     const shift = offsets.get(view + '|' + focus + '|' + id) || [0, 0];
@@ -256,7 +312,9 @@
           const count = above ? top : list.length - top - 2;
           const order = above ? i : i - top - 2;
           const x = side
-            ? i === top ? -184 : 184
+            ? i === top
+              ? -184
+              : 184
             : (order - (count - 1) / 2) * (count === 2 ? 222 : 164);
           const y = side ? 0 : (above ? -1 : 1) * (x === 0 ? 118 : 106);
           box(k, x, y, 144, 76, real(k) ? 'leaf' : 'group', true);
@@ -277,7 +335,14 @@
           bottom = row >= above,
           single = i === list.length - 1 && i % 2 === 0;
         const y = (bottom ? 1 : -1) * (130 + (bottom ? row - above : above - 1 - row) * 106);
-        box(k, single ? 0 : ((i % 2 ? 1 : -1) * (w + gap)) / 2, y, w, 84, real(k) ? 'leaf' : 'group');
+        box(
+          k,
+          single ? 0 : ((i % 2 ? 1 : -1) * (w + gap)) / 2,
+          y,
+          w,
+          84,
+          real(k) ? 'leaf' : 'group',
+        );
         edges.push([id, k, single ? 'v' : 'elbow']);
       });
     } else {
@@ -356,7 +421,11 @@
         stage.clientWidth < 700 ? 1.06 : 1.16,
       ),
     );
-    camera = { x: r.w / 2 - ((minX + maxX) * z) / 2, y: r.top + r.h / 2 - ((minY + maxY) * z) / 2, z };
+    camera = {
+      x: r.w / 2 - ((minX + maxX) * z) / 2,
+      y: r.top + r.h / 2 - ((minY + maxY) * z) / 2,
+      z,
+    };
     transform();
   }
   function zoomBy(mult, x = stage.clientWidth / 2, y = room().h / 2 + room().top) {
@@ -389,17 +458,30 @@
       ? `<i class="badge">${closed.has(id) ? '+' : ''}${n.kids.length}</i>`
       : '';
     if (b.kind === 'core') {
-      element.innerHTML = `<div class="over">${icon('target')}${id === R ? '中心问题' : n.state || '当前分支'} · ${n.kids.length} 个分支</div><b>${esc(n.label)}</b>`;
+      element.innerHTML = `<div class="over">${icon('target')}${id === R ? '中心话题' : n.state || '当前分支'} · ${n.kids.length} 个分支</div><b>${esc(n.label)}</b>`;
     } else if (b.kind === 'group') {
-      const priorities = ['优先核查', '已选定', '待探究', '已查明', '暂缓', '已排除', '已终止'];
+      const priorities = [
+        '优先考虑',
+        '优先核查',
+        '进行中',
+        '已选定',
+        '待探索',
+        '待探究',
+        '已完成',
+        '已查明',
+        '暂缓',
+        '已排除',
+        '已终止',
+      ];
       const example = n.kids
         .map((k) => items.get(k))
         .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state))[0];
       element.innerHTML = `<div class="row"><span class="sym">${icon(n.symbol)}</span><b>${esc(n.label)}</b>${badge}</div><div class="caption">${esc(example?.label || '暂无方向')}</div>`;
     } else {
-      const number = n.order && !b.compact && view === 'branch'
-        ? `<span class="ordinal" aria-hidden="true">${n.order}</span>`
-        : '';
+      const number =
+        n.order && !b.compact && view === 'branch'
+          ? `<span class="ordinal" aria-hidden="true">${n.order}</span>`
+          : '';
       element.innerHTML = `<div class="topic">${number}<b>${esc(n.label)}</b></div><div class="meta"><span class="dot"></span>${esc(n.state)}${badge}</div>`;
     }
     if (!n.frozen)
@@ -440,13 +522,14 @@
   function draw(reset = true) {
     const n = items.get(focus);
     $('crumbs').innerHTML =
-      focus === R
+      `<button class="mode-name" data-act="configure" title="对话方式与背景" aria-label="对话方式与背景">${icon(profile().icon)}<span>${esc(profile().label)}</span>${icon('down')}</button>` +
+      (focus === R
         ? `<button data-act="find">${icon('layers')}<span>${items.size - 1 - [...items.keys()].filter((k) => k.startsWith('#')).length} 个方向</span></button>`
-        : `<button data-act="up">${icon('back')}<span>${esc(n.parent === R ? '全部方向' : cut(title(n.parent), 16))}</span></button>`;
+        : `<button data-act="up">${icon('back')}<span>${esc(n.parent === R ? '全部方向' : cut(title(n.parent), 16))}</span></button>`);
     $('focusMode').classList.toggle('active', view === 'branch');
     $('allMode').classList.toggle('active', view !== 'branch');
     $('legend').innerHTML = Object.entries(stats)
-      .filter(([s]) => s !== '待探究')
+      .filter(([s]) => !['待探究', '待探索'].includes(s))
       .slice(0, 3)
       .map(
         ([s, c]) =>
@@ -473,7 +556,7 @@
       .querySelectorAll('.node')
       .forEach((el) => el.classList.toggle('chosen', el.dataset.id === id));
     $('selection').innerHTML =
-      `<button class="sel" data-act="details" title="查看节点与问答">${icon('chat')}<span class="clip">${esc(id === R ? '中心问题' : n.label)}</span>${icon('right')}</button><div class="grow"></div>` +
+      `<button class="sel" data-act="details" title="查看节点与问答">${icon('chat')}<span class="clip">${esc(id === R ? '中心话题' : n.label)}</span>${icon('right')}</button><div class="grow"></div>` +
       (id !== R
         ? n.frozen
           ? n.state === '已终止'
@@ -485,11 +568,14 @@
     $('input').placeholder = n.frozen
       ? '已终止，重启后可继续探索'
       : live
-        ? '围绕' + (id === R ? '中心问题' : '当前方向') + '提问…'
+        ? id === R
+          ? profile().prompt
+          : '接着聊「' + cut(n.label, 20) + '」…'
         : '输入问题，再粘贴 AI 回答…';
     $('send').disabled = n.frozen || busy;
     $('input').disabled = n.frozen;
     $('add').disabled = n.frozen;
+    $('promptCopy').disabled = n.frozen;
     $('count').disabled = !live || busy || n.frozen;
     $('count').parentElement.hidden = !live;
     $('provider').textContent = busy ? '回答中' : live ? 'Codex' : '导入回答';
@@ -557,23 +643,33 @@
   function details() {
     const n = items.get(selected),
       i = n.id;
-    const hist = doc.events.filter((e) => e.anchor === i || e.changes.some((k) => k.id === i)).reverse();
+    const hist = doc.events
+      .filter((e) => e.anchor === i || e.changes.some((k) => k.id === i))
+      .reverse();
     let extra = '',
       actions = '';
     if (n.parent) extra += `<div class="muted">上级 ${linkTo(n.parent)}</div>`;
     extra += `<h2>${esc(n.label)}</h2>${pill(n)} <small>${esc(n.source || '')}</small>`;
+    if (i === R) {
+      extra +=
+        '<div class="bar">' +
+        act('configure', icon(profile().icon) + esc(profile().label) + ' · 调整背景') +
+        '</div>';
+      if (doc.background) extra += '<h3>共同背景</h3><p>' + esc(doc.background) + '</p>';
+    }
     if (n.reason)
-      extra += `<h3>${n.state === '已终止' ? '终止理由' : '判断依据'}</h3><p>${esc(n.reason)}</p>`;
+      extra += `<h3>${n.state === '已终止' ? '终止理由' : modeOf(doc) === 'research' ? '判断依据' : '想法与说明'}</h3><p>${esc(n.reason)}</p>`;
     if (n.next && !n.frozen) extra += '<h3>下一步</h3><p>' + esc(n.next) + '</p>';
     if (n.links?.length) extra += '<h3>参考资料</h3>' + n.links.map(sourceLink).join('');
     if (n.via?.length) extra += '<h3>关联方向</h3>' + n.via.map(linkTo).join('');
     if (i !== R && !n.frozen)
       extra +=
         '<div class="bar">' +
-        (real(i) ? act('edit', '修改判断', 'light') : '') +
+        (real(i) ? act('edit', '编辑分支', 'light') : '') +
         act('stop', '终止方向', 'danger') +
         '</div>';
-    if (n.kids.length) extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
+    if (n.kids.length)
+      extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
     if (hist.length) extra += '<h3>讨论与变更</h3>' + hist.map((e) => entry(e, i)).join('');
     if (n.frozen) {
       let t = n;
@@ -602,8 +698,9 @@
   function search(filter = '') {
     sheet(
       '查找方向',
-      `<input id="query" aria-label="搜索" placeholder="搜索标题、理由、下一步或问答"><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${Object.keys(
-        states,
+      `<input id="query" aria-label="搜索" placeholder="搜索标题、说明、下一步或问答"><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${availableStates(
+        null,
+        true,
       )
         .map((k) => '<option>' + k + '</option>')
         .join('')}</select><div id="matches"></div>`,
@@ -635,8 +732,11 @@
     sheet(
       '终止方向',
       `<h2>${esc(title(selected))}</h2><p class="muted">保留全部记录与子分支。可以随时重启，不影响其他方向。</p><h3>选择理由</h3>` +
-        ['已有充分研究', '数据不可得', '样本或事件不足', '研究意义有限', '超出当前范围', '其他']
-          .map((s) => `<label class="opt"><input type="radio" name="why" value="${s}">${s}</label>`)
+        [...profile().reasons, '其他']
+          .map(
+            (s) =>
+              `<label class="opt"><input type="radio" name="why" value="${esc(s)}">${esc(s)}</label>`,
+          )
           .join('') +
         '<textarea id="note" placeholder="补充说明，选择其他时必填" maxlength="1200"></textarea>',
       act('hide', '取消') + act('end', '确认终止', 'primary red'),
@@ -645,15 +745,14 @@
   function editPanel() {
     const n = items.get(selected);
     sheet(
-      '修改判断',
+      '编辑分支',
       `<label class="field">方向名称<input id="name" maxlength="160" value="${esc(n.label)}"></label>
- <label class="field">状态<select id="state">${Object.keys(states)
-   .filter((s) => s !== '已终止')
+ <label class="field">状态<select id="state">${availableStates(n.state)
    .map((s) => '<option>' + s + '</option>')
    .join('')}</select></label>
- <label class="field">新的判断依据<textarea id="reason" maxlength="3000">${esc(n.reason)}</textarea></label>
- <label class="field">下一步<textarea id="next" maxlength="2000">${esc(n.next)}</textarea></label><p class="muted">此次修改将记为用户判断，原有证据保留在历程中。</p>`,
-      act('hide', '取消') + act('save', '保存判断', 'primary'),
+ <label class="field">想法或理由<textarea id="reason" maxlength="3000">${esc(n.reason)}</textarea></label>
+ <label class="field">下一步<textarea id="next" maxlength="2000">${esc(n.next)}</textarea></label><p class="muted">原有记录会保留在讨论历程中。</p>`,
+      act('hide', '取消') + act('save', '保存修改', 'primary'),
     );
     $('state').value = n.state;
   }
@@ -663,7 +762,8 @@
       .replace(/\s+(?=\d{1,2}[.、)）]\s*[^\d])/g, '\n')
       .split(/\r?\n|；|;/g)
       .filter(Boolean);
-    const start = /^\s*(?:[-+*•]\s+|(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*|[（(]\d+[）)]\s*)/;
+    const start =
+      /^\s*(?:[-+*•]\s+|(?:\d{1,2}|[一二三四五六七八九十]+)[、.．)）]\s*|[（(]\d+[）)]\s*)/;
     const marked = parts.filter((p) => start.test(p));
     const chosen = marked.length ? marked : parts;
     return [
@@ -674,6 +774,25 @@
           .filter(Boolean),
       ),
     ];
+  }
+  function suggestions(text) {
+    const headings = text.split(/\r?\n/).filter((s) => /^#{2,4}\s+/.test(s));
+    const titles =
+      headings.length > 1 ? headings.map((s) => s.replace(/^#+\s+/, '')).join('\n') : text;
+    if (
+      !/^[ \t]*(?:[-*+•]\s+|[（(]?\d{1,2}[.．、)）]|[一二三四五六七八九十]+[.．、)）])/m.test(
+        titles,
+      ) &&
+      headings.length < 2 &&
+      !/[；;、]/.test(titles)
+    )
+      return [];
+    return lines(titles).map((s) => {
+      const parts = s.match(/^(.{1,48}?)(?:[：:]\s*|\s+[–—-]\s+)(.+)$/);
+      if (parts && !/^https?$/i.test(parts[1]) && !/^\d+$/.test(parts[1]))
+        return { label: parts[1].trim(), reason: parts[2].trim() };
+      return { label: s };
+    });
   }
   function addPanel(paste = false) {
     const id = selected;
@@ -698,6 +817,14 @@
       id = n.id,
       recorded = new Date().toISOString();
     if (n.frozen && a.action !== 'reopen') throw Error('请先重启此方向');
+    if (a.action === 'configure')
+      return {
+        stage: '调整对话',
+        summary: modes[a.mode].label + ' · 更新对话设置',
+        recorded,
+        changes: [],
+        settings: { mode: a.mode, background: a.background },
+      };
     if (a.action === 'expand') {
       const seen = new Set(n.kids.map((k) => title(k).trim().toLowerCase())),
         changes = [];
@@ -718,8 +845,9 @@
           group: n.group || '探索方向',
           source: a.answer ? '助手建议' : '用户判断',
           reason: b.reason || '从「' + n.label + '」延伸出的独立方向。',
-          next: b.next || '核查「' + label + '」的依据与可行性。',
-          state: '待探究',
+          next:
+            b.next || (modeOf(doc) === 'research' ? '核查「' + label + '」的依据与可行性。' : ''),
+          state: modeOf(doc) === 'research' ? '待探究' : '待探索',
         });
       }
       if (!changes.length && !a.answer) throw Error('没有新的方向，请检查重复标题。');
@@ -744,7 +872,8 @@
       };
     }
     let patch;
-    if (a.action === 'edit') patch = { label: a.label, state: a.state, reason: a.reason, next: a.next };
+    if (a.action === 'edit')
+      patch = { label: a.label, state: a.state, reason: a.reason, next: a.next };
     else if (a.action === 'stop')
       patch = {
         state: '已终止',
@@ -763,7 +892,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '2' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '3' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -778,7 +907,8 @@
       const last = localStorage.getItem(key);
       if (last && JSON.stringify(doc) !== JSON.stringify(JSON.parse(last)))
         throw Error('另一窗口已修改，请刷新后重试。');
-      updated = { ...doc, events: [...doc.events, localEvent(a)] };
+      const event = localEvent(a);
+      updated = { ...doc, ...event.settings, events: [...doc.events, event] };
       localStorage.setItem(key, JSON.stringify(updated));
     }
     if (updated.events.length >= doc.events.length) index(updated);
@@ -813,9 +943,12 @@
         hide();
         draw(false);
         toast(
-          { stop: '已终止，保留全部记录', reopen: '已重启，恢复原有状态', edit: '已保存新的判断' }[
-            a.action
-          ],
+          {
+            stop: '已终止，保留全部记录',
+            reopen: '已重启，恢复原有状态',
+            edit: '已保存修改',
+            configure: '已更新对话方式和背景',
+          }[a.action],
         );
       }
     } catch (e) {
@@ -838,7 +971,7 @@
     if (!sessionStorage.getItem('tm-send')) {
       sheet(
         '使用 Codex 提问',
-        `<p>通过这台电脑已登录的 Codex CLI 发送问题。会带上中心问题、当前路径、已有子方向标题和本节点最近五次问答。</p><div class="note">${esc(question)}</div><p class="muted">这次调用使用你的 Codex 额度，不会向当前聊天插入消息。请勿填写敏感资料。</p>`,
+        `<p>通过本机 Codex CLI 发送问题。会带上中心话题、对话方式、共同背景、当前路径、已有关联的子方向标题和本节点最近五次问答。</p><div class="note">${esc(question)}</div><p class="muted">这次调用使用你的 Codex 额度，不会向当前聊天插入消息。请勿填写敏感资料。</p>`,
         act('hide', '取消') + act('confirm', '发送给 Codex', 'primary'),
       );
       return;
@@ -913,9 +1046,16 @@
   }
   function exportData() {
     const a = document.createElement('a'),
-      url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
+      url = URL.createObjectURL(
+        new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }),
+      );
     a.href = url;
-    a.download = 'topic-map-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.download =
+      'topic-map-' +
+      doc.title.replace(/[^\p{L}\p{N}-]+/gu, '-').slice(0, 40) +
+      '-' +
+      new Date().toISOString().slice(0, 10) +
+      '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
@@ -929,6 +1069,9 @@
     pop.style.right = left ? 'auto' : '10px';
     pop.innerHTML =
       act('new', icon('plus') + '新建导图', '') +
+      (!live ? act('library', icon('folder') + '我的导图', '') : '') +
+      act('configure', icon(profile().icon) + '对话方式与背景', '') +
+      act('prompt', icon('chat') + '复制分支提问', '') +
       act('paste', icon('chat') + '导入回答', '') +
       (undoReply ? act('recover', icon('history') + '找回未写入的回答', '') : '') +
       act('down', icon('fork') + '从上向下发散', '') +
@@ -937,7 +1080,7 @@
       act('export', icon('save') + '导出 JSON', '') +
       (!live ? act('import', icon('folder') + '导入导图', '') : '') +
       act('help', icon('compass') + '使用说明', '') +
-      '<small>Topic Map · v0.2  /  ' +
+      '<small>Topic Map · v0.3  /  ' +
       doc.events.length +
       ' 次记录</small>';
     pop.hidden = false;
@@ -945,14 +1088,176 @@
   function help() {
     sheet(
       '使用说明',
-      `<h2>以方向为单位探索</h2><p>点分组聚焦，点节点查看记录。全图可以切换双侧或自上而下排列。拖动画布、滚轮缩放。拖动卡片调整位置，布局仅保留在本次打开期间。</p><h3>一个回答，多个方向</h3><p>${live ? '输入问题后，选择智能分支或指定数量。若只想讨论已有方向，请选「只回答」。使用本机 Codex CLI，结果可能需要复核。' : '此页只在浏览器本地操作。可以粘贴问答提取方向，或手动加分支。要直接调用模型，请在本机启动服务。'}</p><h3>终止与重启</h3><p>选择理由后，子方向暂停延伸，所有依据保留。重启后恢复原状态。也可终止整个分组，子方向的原始判断会保留。</p><h3>数据保存</h3><p>${live ? '修改会写入本项目的记录文件。带有随机路径的本机链接可以修改本图，请勿分享。' : '此页的修改保存在浏览器中，请导出 JSON 备份。新建或导入将替换此页当前副本。'}</p><a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>`,
+      `<h2>把对话展开成一张图</h2><p>从任意想法开始。左上角可切换对话方式，填写共同背景。比如旅行预算、故事风格、你的学习进度。各分支的问答分别保留。</p><p>点分组聚焦，点节点查看记录。全图可以切换双侧或自上而下排列。拖动画布、滚轮缩放。拖动卡片调整位置，布局仅保留在本次打开期间。</p><h3>一个回答，多个方向</h3><p>${live ? '输入问题后，选择智能分支或指定数量。若只想讨论已有方向，请选「只回答」。使用本机 Codex CLI，结果可能需要复核。' : '此页只在浏览器本地操作。通过「复制提问」把当前分支带到其他 AI，再导入回答，或手动加分支。要直接调用模型，请在本机启动服务。'}</p><h3>终止与重启</h3><p>选择理由后，子方向暂停延伸，所有依据保留。重启后恢复原状态。也可终止整个分组，子方向的原始判断会保留。</p><h3>数据保存</h3><p>${live ? '修改会写入本项目的记录文件。带有随机路径的本机链接可以修改本图，请勿分享。' : '此页的修改保存在浏览器中，请导出 JSON 备份。点击顶部文件夹，在「我的导图」中切换不同话题。'}</p><a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>`,
     );
   }
-  function changeDoc(d) {
+  function setup(create) {
+    const cards = Object.entries(modes)
+      .map(
+        ([value, m]) =>
+          `<button type="button" data-profile="${value}" aria-pressed="false">${icon(m.icon)}${esc(m.label)}</button>`,
+      )
+      .join('');
+    sheet(
+      create ? '新建导图' : '对话方式与背景',
+      (create
+        ? '<label class="field subject">想聊什么？<input id="newtitle" maxlength="160" placeholder="一个想法、一个选择，或一句话"></label>'
+        : '<h2>' + esc(doc.title) + '</h2>') +
+        '<div class="section-title">对话方式</div><div class="profiles">' +
+        cards +
+        '</div>' +
+        '<p class="muted" id="modeHint"></p>' +
+        '<label class="field">共同背景 <small>可选</small><textarea id="background" maxlength="2000" rows="3" placeholder="告诉 AI 你的目标、偏好或限制。各分支共享这段背景。">' +
+        esc(create ? '' : doc.background || '') +
+        '</textarea></label>' +
+        (create
+          ? '<button class="example-card" data-act="example"><span>试用示例</span><b id="exampleTitle"></b><small id="exampleList"></small>' +
+            icon('right') +
+            '</button>'
+          : '<p class="muted">切换方式会调整后续提问和终止理由。已有分支、状态与对话记录保持原样。</p>'),
+      act('hide', '取消') +
+        act(create ? 'create' : 'configure-save', create ? '创建空白导图' : '保存设置', 'primary'),
+    );
+    const buttons = [...$('sheet').querySelectorAll('[data-profile]')];
+    function pick(k) {
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.profile === k)));
+      const m = modes[k];
+      $('modeHint').textContent = m.prompt.replace(/…$/, '。');
+      if (create) {
+        $('exampleTitle').textContent = m.example;
+        $('exampleList').textContent =
+          m.ideas.slice(0, 2).join(' · ') + ' 等 ' + m.ideas.length + ' 个分支';
+      }
+    }
+    for (const b of buttons) b.onclick = () => pick(b.dataset.profile);
+    pick(create ? 'general' : modeOf(doc));
+    if (create) $('newtitle').focus();
+  }
+  function chosenMode() {
+    return $('sheet').querySelector('[data-profile][aria-pressed="true"]').dataset.profile;
+  }
+  function promptPanel() {
+    const node = items.get(selected);
+    if (node.frozen) throw Error('请先重启此方向');
+    const path = [];
+    for (let n = node; n && n.id !== R; n = items.get(n.parent)) path.unshift(n.label);
+    const recent = doc.events.filter((e) => e.anchor === selected && e.answer).slice(-3);
+    const question = $('input').value.trim() || '请围绕当前话题提出几个可以独立继续聊的方向。';
+    const body = [
+      '主题 · ' + doc.title,
+      '对话方式 · ' + profile().label + '。' + profile().guidance,
+      doc.background && '共同背景 · ' + doc.background,
+      path.length ? '当前分支 · ' + path.join(' → ') : '',
+      node.reason && '分支说明 · ' + node.reason,
+      node.kids.length ? '已聊过的方向 · ' + node.kids.map(title).join('、') : '',
+      ...recent.map((e) => '此前提问 · ' + e.question + '\n回答 · ' + e.answer.slice(0, 1600)),
+      '这次想聊 · ' + question,
+      '如果有多个新的方向，请把每个方向写成单独一行的编号列表，短标题后接冒号和简短说明。如果只是解释或补充，直接回答即可。',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    sheet(
+      '复制分支提问',
+      '<p class="muted">先检查或编辑下方内容。复制后可粘贴到任意 AI，再用「导入回答」接回当前分支。</p><textarea id="carry" rows="12" aria-label="提问预览">' +
+        esc(body) +
+        '</textarea>',
+      act('hide', '取消') + act('copy', '复制到剪贴板', 'primary'),
+    );
+  }
+  function listDocuments() {
+    const entries = new Set([seedKey]);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (validKey(k)) entries.add(k);
+    }
+    const rows = [];
+    for (const k of entries) {
+      try {
+        const d = storedMap(k);
+        const m = modes[modeOf(d)];
+        rows.push({
+          k,
+          title: d.title,
+          description: m.label + ' · ' + d.events.length + ' 次记录',
+          modified: d.events.at(-1)?.recorded || '',
+        });
+      } catch {
+        /* Preserve unreadable storage entries. */
+      }
+    }
+    rows.sort(
+      (a, b) => Number(b.k === key) - Number(a.k === key) || b.modified.localeCompare(a.modified),
+    );
+    sheet(
+      '我的导图',
+      '<p class="muted">仅保存在这个浏览器中。跨设备前请导出 JSON 备份。</p>' +
+        rows
+          .map(
+            (r, i) =>
+              `<button class="item" data-map-index="${i}">${icon('layers')}<span class="grow">${esc(r.title)}<small>${esc(r.description)}</small></span>${r.k === key ? '<small>当前</small>' : icon('right')}</button>`,
+          )
+          .join(''),
+      act('import', '导入备份') + act('new', '新建导图', 'primary'),
+    );
+    for (const b of $('sheet').querySelectorAll('[data-map-index]')) {
+      b.onclick = () => {
+        const k = rows[Number(b.dataset.mapIndex)].k;
+        try {
+          if (k === key) hide();
+          else changeDoc(storedMap(k), k);
+        } catch (e) {
+          fail(e);
+        }
+      };
+    }
+  }
+  async function createDocument(example) {
+    if (busy || writing) throw Error('请等待当前回答保存，再新建导图。');
+    const mode = chosenMode(),
+      m = modes[mode];
+    const title = (example ? m.example : $('newtitle').value).trim();
+    const background = (example ? m.background : $('background').value).trim();
+    if (!title) throw Error('请先写下想聊的话题');
+    if (live) {
+      writing = true;
+      try {
+        const res = await post({ action: 'new', title, mode, background, example, base: 0 });
+        location.assign(res.url);
+      } finally {
+        writing = false;
+      }
+      return;
+    }
+    const events = [];
+    if (example)
+      events.push({
+        stage: '示例',
+        summary: m.example,
+        recorded: new Date().toISOString(),
+        anchor: R,
+        changes: m.ideas.map((label, i) => ({
+          id: 'idea-' + i,
+          label,
+          parent: R,
+          group: '探索方向',
+          source: '讨论记录',
+          reason: '「' + m.example + '」的备选方向。',
+          state: mode === 'research' ? '待探究' : '待探索',
+          next: mode === 'research' ? '核查「' + label + '」的依据与可行性。' : '',
+        })),
+      });
+    changeDoc({ schema: 1, title, mode, background, events });
+  }
+  function changeDoc(d, existingKey) {
+    if (live) throw Error('本地服务请使用独立的新图');
     const last = doc;
+    const nextKey =
+      existingKey || localPrefix + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
     try {
       index(d);
-      localStorage.setItem(key, JSON.stringify(d));
+      if (!existingKey) localStorage.setItem(nextKey, JSON.stringify(d));
+      localStorage.setItem(activeKey, nextKey);
+      key = nextKey;
     } catch (e) {
       index(last);
       throw e;
@@ -963,7 +1268,7 @@
     $('input').value = '';
     selected = R;
     jump(R);
-    toast('已打开新导图');
+    toast(existingKey ? '已切换导图' : '已打开新导图');
   }
   async function action(a) {
     $('popup').hidden = true;
@@ -1029,8 +1334,9 @@
         const [label, state, reason, next] = ['name', 'state', 'reason', 'next'].map((k) =>
           $(k).value.trim(),
         );
-        if (!label || !reason || (['优先核查', '待探究'].includes(state) && !next))
-          throw Error('请填写标题、判断依据以及探索中的下一步。');
+        if (!label || !reason) throw Error('请填写分支名称和说明。');
+        if (['优先核查', '待探究'].includes(state) && !next)
+          throw Error('请为这个研究方向填写下一步。');
         await submit({ action: 'edit', anchor: id, label, state, reason, next });
         break;
       }
@@ -1039,8 +1345,12 @@
         addPanel(true);
         break;
       case 'parse':
-        $('branches').value = lines($('reply').value).join('\n');
+        $('branches').value = suggestions($('reply').value)
+          .map((b) => b.label)
+          .join('\n');
         $('branches').oninput();
+        if (!$('branches').value)
+          $('preview').textContent = '没有发现独立列表。可以只保存问答，或手动补上方向。';
         break;
       case 'append': {
         const branches = lines($('branches').value),
@@ -1051,32 +1361,54 @@
         if (!answer && !branches.length) throw Error('请添加至少一个方向。');
         if (branches.some((x) => x.length > 160) || branches.length > 40)
           throw Error('一次最多 40 个方向，每个标题最多 160 字。');
-        await submit({ action: 'expand', anchor: id, branches, question, answer });
+        const parsed = new Map((answer ? suggestions(answer) : []).map((b) => [b.label, b]));
+        const itemsToSave = branches.map((label) => parsed.get(label) || { label });
+        await submit({ action: 'expand', anchor: id, branches: itemsToSave, question, answer });
         break;
       }
       case 'new':
-        sheet(
-          '新建导图',
-          '<label class="field">中心问题<input id="newtitle" maxlength="160" placeholder="你想研究什么问题？"></label><p class="muted">' +
-            (live ? '新图将保存在同一工作区。' : '新图将替换本页副本，建议先导出备份。') +
-            '</p>',
-          act('export', '导出当前图') + act('create', '创建并打开', 'primary'),
-        );
-        $('newtitle').focus();
+        setup(true);
         break;
-      case 'create': {
-        const name = $('newtitle').value.trim();
-        if (!name) throw Error('请输入中心问题');
-        if (live) {
-          const res = await post({ action: 'new', title: name, base: 0 });
-          location.assign(res.url);
-        } else changeDoc({ schema: 1, title: name, events: [] });
+      case 'library':
+        if (!live) listDocuments();
+        break;
+      case 'configure':
+        setup(false);
+        break;
+      case 'configure-save': {
+        const mode = chosenMode(),
+          background = $('background').value.trim();
+        if (mode === modeOf(doc) && background === (doc.background || '')) {
+          hide();
+          break;
+        }
+        await submit({ action: 'configure', anchor: R, mode, background });
+        break;
+      }
+      case 'create':
+      case 'example':
+        await createDocument(a === 'example');
+        break;
+      case 'prompt':
+        promptPanel();
+        break;
+      case 'copy': {
+        const el = $('carry');
+        el.focus();
+        el.select();
+        try {
+          await navigator.clipboard.writeText(el.value);
+        } catch {
+          throw Error('浏览器未允许自动复制。内容已选中，请按 Ctrl+C 或 ⌘C 复制。');
+        }
+        hide();
+        toast('已复制，可以粘贴到其他 AI');
         break;
       }
       case 'import':
         sheet(
           '导入导图',
-          '<p>导入的 JSON 将替换本页的浏览器副本。请先导出尚未备份的内容。</p>',
+          '<p>备份会作为一张新图打开，原有导图继续保留。</p>',
           act('export', '备份当前图') + act('upload', '选择文件', 'primary'),
         );
         break;
@@ -1249,11 +1581,15 @@
     },
     { passive: false },
   );
-  let resize;
-  window.addEventListener('resize', () => {
-    clearTimeout(resize);
-    resize = setTimeout(() => draw(), 90);
-  });
+  // Opening the inspector also changes the usable canvas width on desktop.
+  let extent = stage.clientWidth + 'x' + stage.clientHeight;
+  new ResizeObserver(() => {
+    const next = stage.clientWidth + 'x' + stage.clientHeight;
+    if (next !== extent) {
+      extent = next;
+      draw();
+    }
+  }).observe(stage);
   new ResizeObserver(() => room()).observe($('dock'));
   status();
   draw();

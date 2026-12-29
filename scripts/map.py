@@ -19,6 +19,8 @@ import core as c
 import engine
 from core import directory, encode, load, locked, put, read, require, view
 
+VERSION = 3
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -32,7 +34,7 @@ def running(loc):
         if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/[a-f0-9]{40}/", page):
             return None
         with build_opener(ProxyHandler({}), NoRedirect()).open(page + "ping", timeout=0.8) as resp:
-            if obj.get("version") == 2 and resp.read(10) == b"topic-map":
+            if obj.get("version") == VERSION and resp.read(10) == b"topic-map":
                 return obj
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -97,7 +99,7 @@ def serve(loc):
                 self.headers.get("Host") != addr
                 or self.path != prefix + "write"
                 or self.headers.get("Origin") != "http://" + addr
-                or self.headers.get("X-Topic-Map") != "2"
+                or self.headers.get("X-Topic-Map") != str(VERSION)
                 or self.headers.get_content_type() != "application/json"
             ):
                 return self.reply(403, {"error": "不接受跨站请求"})
@@ -120,8 +122,25 @@ def serve(loc):
                     return self.reply(200, r)
                 if action == "new":
                     new_id = "map-" + secrets.token_hex(6)
-                    c.commit(new_id, 0, [], obj["title"], create_only=True)
+                    mode = obj.get("mode", "general")
+
+                    def initial(d, nodes):
+                        if not obj.get("example"):
+                            return []
+                        return c.branch_event(nodes, "@", c.MODES[mode]["ideas"], source="讨论记录")
+
+                    c.commit(
+                        new_id,
+                        0,
+                        initial,
+                        obj["title"],
+                        create_only=True,
+                        mode=mode,
+                        background=obj.get("background", ""),
+                    )
                     return self.reply(200, panel(directory(new_id), new_id))
+                if action == "configure":
+                    return self.reply(200, c.configure(key, base, obj["mode"], obj["background"]))
 
                 def build(d, nodes):
                     if action == "expand":
@@ -144,14 +163,14 @@ def serve(loc):
                             "stage": "修改判断",
                             "summary": obj["label"],
                             "changes": [
-                                dict(
-                                    id=i,
-                                    label=obj["label"],
-                                    source="用户判断",
-                                    state=obj["state"],
-                                    reason=obj["reason"],
-                                    next=obj["next"],
-                                )
+                                {
+                                    "id": i,
+                                    "label": obj["label"],
+                                    "source": "用户判断",
+                                    "state": obj["state"],
+                                    "reason": obj["reason"],
+                                    "next": obj["next"],
+                                }
                             ],
                         }
                     raise ValueError("未知操作")
@@ -172,10 +191,12 @@ def serve(loc):
         url = "http://" + addr + prefix
         server.active = time.monotonic()
         server.timeout = 3
-        info = {"url": url, "pid": os.getpid(), "version": 2}
+        info = {"url": url, "pid": os.getpid(), "version": VERSION}
         put(ready, encode(info))
         try:
-            while time.monotonic() - server.active < 1200 and ready.exists() and read(ready) == info:
+            while (
+                time.monotonic() - server.active < 1200 and ready.exists() and read(ready) == info
+            ):
                 server.handle_request()
         finally:
             if ready.exists() and read(ready) == info:
@@ -227,6 +248,7 @@ def main():
             "demo",
             "import",
             "decide",
+            "configure",
         ],
     )
     ap.add_argument("--action", dest="decision", choices=["stop", "reopen"])
@@ -236,6 +258,8 @@ def main():
     ap.add_argument("--base", type=int)
     ap.add_argument("--input", default="-")
     ap.add_argument("--title")
+    ap.add_argument("--mode", choices=list(c.MODES))
+    ap.add_argument("--background")
     ap.add_argument("--retro", action="store_true")
     a = ap.parse_args()
     if a.action == "list":
@@ -244,18 +268,40 @@ def main():
         a.key = a.key or "demo"
         if not (directory(a.key) / "记录.json").exists():
             d = read(c.HOME / "assets" / "example.json")
-            c.commit(a.key, 0, d["events"], d["title"], retro=True, create_only=True)
+            c.commit(
+                a.key, 0, d["events"], d["title"], retro=True, create_only=True, **c.settings(d)
+            )
     require(a.key, "缺少主题代号")
     loc = directory(a.key)
+    if a.action == "configure":
+        require(a.mode is not None or a.background is not None, "请指定对话方式或背景")
+        current = c.settings(load(loc))
+        d = c.configure(
+            a.key,
+            a.base,
+            a.mode or current["mode"],
+            current["background"] if a.background is None else a.background,
+        )
+        return dict(revision=len(d["events"]), **c.settings(d))
     if a.action == "decide":
         require(a.decision and a.node, "请指定 --node 和 --action")
-        d = c.commit(a.key, a.base, lambda _, nodes: c.decision(nodes, a.node, a.decision, a.reason))
+        d = c.commit(
+            a.key, a.base, lambda _, nodes: c.decision(nodes, a.node, a.decision, a.reason)
+        )
         return {"revision": len(d["events"]), "summary": d["events"][-1]["summary"]}
     if a.action == "show":
         return c.info(load(loc))
     if a.action in ("update", "init", "import"):
         if a.action == "init":
-            d = c.commit(a.key, 0, [], a.title, create_only=True)
+            d = c.commit(
+                a.key,
+                0,
+                [],
+                a.title,
+                create_only=True,
+                mode=a.mode or "general",
+                background=a.background or "",
+            )
         else:
             raw = json.loads(
                 (sys.stdin.buffer.read() if a.input == "-" else Path(a.input).read_bytes()).decode(
@@ -271,13 +317,23 @@ def main():
                     )
                     d = c.save(loc, raw)
             else:
-                d = c.commit(a.key, a.base, raw, a.title, a.retro)
-        return dict(
-            title=d["title"],
-            revision=len(d["events"]),
-            nodes=len(c.materialize(d)),
-            path=str(loc / "导图.html"),
-        )
+                if (a.mode or a.background is not None) and (loc / "记录.json").exists():
+                    raise ValueError("已有导图请使用 configure 调整对话方式和背景")
+                d = c.commit(
+                    a.key,
+                    a.base,
+                    raw,
+                    a.title,
+                    a.retro,
+                    mode=a.mode or "general",
+                    background=a.background or "",
+                )
+        return {
+            "title": d["title"],
+            "revision": len(d["events"]),
+            "nodes": len(c.materialize(d)),
+            "path": str(loc / "导图.html"),
+        }
     if a.action == "render":
         with locked(loc):
             put(loc / "导图.html", view(load(loc)))

@@ -15,9 +15,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 HOME = Path(__file__).resolve().parents[1]
-ROOT = Path.cwd().resolve() / "选题导图"
-STATES = ("优先核查", "待探究", "暂缓", "已排除", "已查明", "已选定", "已终止")
-SOURCES = ("用户判断", "助手建议", "查新证据", "数据核对", "讨论记录")
+ROOT = Path.cwd().resolve() / "对话导图"
+MODES = json.loads((HOME / "assets" / "modes.json").read_text("utf8"))
+EXPLORING = ("优先核查", "待探究", "优先考虑", "待探索", "进行中")
+STATES = (*EXPLORING, "暂缓", "已排除", "已查明", "已完成", "已选定", "已终止")
+SOURCES = ("用户判断", "助手建议", "讨论记录", "个人体验", "外部资料", "查新证据", "数据核对")
 ID = r"[a-z][a-z0-9-]{0,59}"
 FIELDS = {
     "id",
@@ -40,12 +42,20 @@ def require(test, msg):
         raise ValueError(msg)
 
 
+def locations():
+    yield ROOT
+    if ROOT.name == "对话导图":
+        yield ROOT.with_name("选题导图")
+
+
 def directory(key):
     require(
         re.fullmatch(ID, key) and not re.fullmatch(r"(con|aux|prn|nul|com[0-9]|lpt[0-9])", key),
         "主题代号用小写英文，可带数字或短横线",
     )
-    loc = ROOT / key
+    matches = [root / key for root in locations() if (root / key).exists()]
+    require(len(matches) <= 1, "新旧目录中有同名导图，请先区分目录名")
+    loc = matches[0] if matches else ROOT / key
     require(loc.resolve() == loc, "请使用项目内的真实目录")
     for n in ("记录.json", "导图.html", ".live.json", ".lock"):
         require((loc / n).resolve() == loc / n, "拒绝写入链接文件")
@@ -106,10 +116,34 @@ class Conflict(ValueError):
     pass
 
 
+def settings(d):
+    # v0.2 exports predate modes. Preserve their research workflow without migrating files.
+    mode = d.get("mode", "research")
+    background = d.get("background", "")
+    require(isinstance(mode, str) and mode in MODES, "请选择有效的对话方式")
+    require(isinstance(background, str) and len(background) <= 2000, "对话背景最长 2000 个字")
+    return {"mode": mode, "background": background}
+
+
+def configure(key, base, mode, background):
+    def build(d, nodes):
+        new = settings({"mode": mode, "background": background})
+        require(new != settings(d), "没有需要保存的变化")
+        return {
+            "stage": "调整对话",
+            "summary": MODES[mode]["label"] + " · 更新对话设置",
+            "changes": [],
+            "settings": new,
+        }
+
+    return commit(key, base, build)
+
+
 class Nodes(dict):
-    def __init__(self):
+    def __init__(self, mode="general"):
         super().__init__()
         self.closed_groups = {}
+        self.mode = mode
 
 
 def parent(node):
@@ -152,7 +186,7 @@ def materialize(d):
         and isinstance(d.get("events"), list),
         "请核查主题名称和记录格式",
     )
-    current = Nodes()
+    current = Nodes(settings(d)["mode"])
     for event in d["events"]:
         require(
             set(event)
@@ -166,10 +200,21 @@ def materialize(d):
                 "question",
                 "answer",
                 "groupDecision",
+                "settings",
             }
             and all(nonempty(event.get(k)) for k in ("stage", "summary", "recorded")),
             "记录缺少标题或摘要",
         )
+        if "settings" in event:
+            require(
+                event["changes"] == []
+                and set(event)
+                <= {"stage", "summary", "changes", "recorded", "retrospective", "settings"}
+                and isinstance(event["settings"], dict)
+                and settings(event["settings"]) == event["settings"],
+                "对话设置格式无效",
+            )
+            continue
         if "groupDecision" in event:
             g = event["anchor"]
             decision = event["groupDecision"]
@@ -185,7 +230,9 @@ def materialize(d):
                 require_open(current, g)
                 current.closed_groups[g] = decision["reason"]
             else:
-                require(decision.get("action") == "reopen" and g in current.closed_groups, "分组未终止")
+                require(
+                    decision.get("action") == "reopen" and g in current.closed_groups, "分组未终止"
+                )
                 del current.closed_groups[g]
             continue
         if "anchor" in event:
@@ -196,7 +243,9 @@ def materialize(d):
                 "anchor" in event and all(nonempty(event.get(k)) for k in ("question", "answer")),
                 "问答需包含节点、问题与回答",
             )
-        require(isinstance(event.get("changes"), list) and (event["changes"] or qa), "不能提交空记录")
+        require(
+            isinstance(event.get("changes"), list) and (event["changes"] or qa), "不能提交空记录"
+        )
         seen = set()
         for x in event["changes"]:
             i = x.get("id", "")
@@ -206,22 +255,27 @@ def materialize(d):
             )
             seen.add(i)
             old = current.get(i)
-            node = {**{"links": [], "next": "", "via": []}, **(old or {}), **x}
+            node = {"links": [], "next": "", "via": [], **(old or {}), **x}
             require(
                 all(nonempty(node.get(k)) for k in ("label", "group", "state", "reason", "source")),
                 "节点缺少必要信息 " + i,
             )
             require(
-                len(node["label"]) <= 160 and len(node["group"]) <= 100, "请用简短标题，长文字放入理由"
+                len(node["label"]) <= 160 and len(node["group"]) <= 100,
+                "请用简短标题，长文字放入理由",
             )
             require(
-                nonempty(x.get("reason")) and x.get("source") in SOURCES and node["state"] in STATES,
+                nonempty(x.get("reason"))
+                and x.get("source") in SOURCES
+                and node["state"] in STATES,
                 "请注明来源、理由及状态 " + i,
             )
-            require(node["state"] != "已选定" or node["source"] == "用户判断", "已选定需要用户明确选择")
+            require(
+                node["state"] != "已选定" or node["source"] == "用户判断", "已选定需要用户明确选择"
+            )
             require(
                 isinstance(node["next"], str)
-                and (node["state"] not in STATES[:2] or nonempty(node["next"])),
+                and (node["state"] not in ("优先核查", "待探究") or nonempty(node["next"])),
                 "探索中的节点需要下一步 " + i,
             )
             require(
@@ -275,6 +329,7 @@ def view(d, mode="offline"):
     data = encode(d).replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     return (
         body.replace("@@MODE@@", mode)
+        .replace("@@MODES@@", encode(MODES).replace("<", r"\u003c"))
         .replace("@@TITLE@@", html.escape(d["title"]))
         .replace("@@DATA@@", data)
     )
@@ -284,6 +339,7 @@ def info(d):
     nodes = materialize(d)
     return {
         "title": d["title"],
+        **settings(d),
         "revision": len(d["events"]),
         "latest": d["events"][-1]["summary"] if d["events"] else "",
         "closed_groups": nodes.closed_groups,
@@ -293,14 +349,17 @@ def info(d):
 
 def listing():
     results = []
-    if ROOT.exists() and ROOT == ROOT.resolve():
-        for p in sorted(ROOT.glob("*/记录.json")):
+    for root in locations():
+        if not root.exists() or root != root.resolve():
+            continue
+        for p in sorted(root.glob("*/记录.json")):
             try:
                 d = load(directory(p.parent.name))
                 results.append(
                     {
                         "key": p.parent.name,
                         "title": d["title"],
+                        "mode": settings(d)["mode"],
                         "revision": len(d["events"]),
                         "last": d["events"][-1]["summary"] if d["events"] else "",
                     }
@@ -323,7 +382,17 @@ def save(loc, d):
     return d
 
 
-def commit(key, base, payload=None, title=None, retro=False, create_only=False):
+def commit(
+    key,
+    base,
+    payload=None,
+    title=None,
+    retro=False,
+    create_only=False,
+    *,
+    mode="general",
+    background="",
+):
     loc = directory(key)
     with locked(loc):
         if (loc / "记录.json").exists():
@@ -334,7 +403,12 @@ def commit(key, base, payload=None, title=None, retro=False, create_only=False):
                 nonempty(title) and not (loc / "导图.html").exists(),
                 "新建时需要标题。如记录缺失请先找回记录",
             )
-            d = {"schema": 1, "title": title, "events": []}
+            d = {
+                "schema": 1,
+                "title": title,
+                "events": [],
+                **settings({"mode": mode, "background": background}),
+            }
         require(not title or title == d["title"], "主题已存在，请更换代号")
         check_rev(d, base)
         if callable(payload):
@@ -345,6 +419,8 @@ def commit(key, base, payload=None, title=None, retro=False, create_only=False):
             "只允许在新建时批量回溯",
         )
         for e in history:
+            if "settings" in e:
+                d.update(settings(e["settings"]))
             e["recorded"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
             if retro:
                 e["retrospective"] = True
@@ -355,7 +431,7 @@ def commit(key, base, payload=None, title=None, retro=False, create_only=False):
 def branch_event(nodes, anchor, branches, question="", answer="", source="助手建议"):
     require_open(nodes, anchor)
     require(isinstance(branches, list) and len(branches) <= 40, "一次最多添加 40 个分支")
-    name = nodes[anchor]["label"] if anchor in nodes else anchor[1:] or "中心问题"
+    name = nodes[anchor]["label"] if anchor in nodes else anchor[1:] or "中心话题"
     group = nodes[anchor]["group"] if anchor in nodes else anchor[1:] or "探索方向"
     labels = {n["label"].strip().casefold() for n in nodes.values() if parent(n) == anchor}
     changes = []
@@ -368,17 +444,18 @@ def branch_event(nodes, anchor, branches, question="", answer="", source="助手
             continue
         labels.add(label.casefold())
         changes.append(
-            dict(
-                id="n-" + secrets.token_hex(6),
-                label=label,
-                parent=anchor,
-                group=group,
-                state="待探究",
-                source=source,
-                reason=b.get("reason") or "从「" + name + "」延伸出的独立方向。",
-                next=b.get("next") or "核查「" + label + "」的依据与可行性。",
-                links=b.get("links", []),
-            )
+            {
+                "id": "n-" + secrets.token_hex(6),
+                "label": label,
+                "parent": anchor,
+                "group": group,
+                "state": "待探究" if nodes.mode == "research" else "待探索",
+                "source": source,
+                "reason": b.get("reason") or "从「" + name + "」延伸出的独立方向。",
+                "next": b.get("next")
+                or ("核查「" + label + "」的依据与可行性。" if nodes.mode == "research" else ""),
+                "links": b.get("links", []),
+            }
         )
     event = {
         "anchor": anchor,
@@ -399,14 +476,14 @@ def decision(nodes, i, action, reason="", detail=""):
         if action == "stop":
             require(nonempty(reason), "请选择终止理由")
         why = (reason or "重新评估这一分组。") + (" · " + detail.strip() if detail.strip() else "")
-        return dict(
-            anchor=i,
-            stage="终止分组" if action == "stop" else "重启分组",
-            summary=i[1:] + " · " + why,
-            changes=[],
-            groupDecision={"action": action, "reason": why},
-        )
-    require(i in nodes, "请选择具体研究方向")
+        return {
+            "anchor": i,
+            "stage": "终止分组" if action == "stop" else "重启分组",
+            "summary": i[1:] + " · " + why,
+            "changes": [],
+            "groupDecision": {"action": action, "reason": why},
+        }
+    require(i in nodes, "请选择具体分支")
     n = nodes[i]
     item = {"id": i, "source": "用户判断"}
     if action == "stop":

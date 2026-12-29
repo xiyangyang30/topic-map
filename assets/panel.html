@@ -6,17 +6,19 @@
 <style>@@style.css@@</style></head>
 <body data-mode="@@MODE@@">
 <header>
-  <button class="brand" id="menu" aria-label="选题导图菜单" title="选题导图菜单">
+  <button class="brand" id="menu" aria-label="对话导图菜单" title="对话导图菜单">
     <svg viewBox="0 0 34 34" width="33" height="33" aria-hidden="true">
       <rect x="1" y="1" width="32" height="32" rx="10" fill="currentColor"/>
       <path d="M9 24Q10 14 23 10M14 15Q10 13 10 9M15 15Q24 15 24 23" fill="none" stroke="#fcf8ec" stroke-width="1.55" stroke-linecap="round"/>
       <g fill="#fcf8ec"><circle cx="9" cy="24" r="2.3"/><circle cx="10" cy="9" r="2.2"/><circle cx="24" cy="23" r="2.3"/></g>
       <circle cx="23.5" cy="9.5" r="3" fill="#e8c386"/>
     </svg>
-    <strong>Topic Map</strong><span>选题导图</span><i data-i="down"></i>
+    <strong>Topic Map</strong><span>对话导图</span><i data-i="down"></i>
   </button>
   <span id="sync"></span><div class="grow"></div>
   <a id="repo" href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看源码和安装指南">GitHub <i data-i="external"></i></a>
+  <button id="newMap" data-act="new" aria-label="新建导图" title="新建导图"><i data-i="plus"></i><span>新建</span></button>
+  <button id="library" class="icon" data-act="library" title="我的导图" aria-label="我的导图"><i data-i="folder"></i></button>
   <button id="find" class="icon" title="搜索与筛选" aria-label="搜索与筛选"><i data-i="search"></i></button>
   <button id="log" class="icon" title="讨论历程" aria-label="讨论历程"><i data-i="history"></i></button>
   <button id="more" class="icon" title="更多操作" aria-label="更多操作"><i data-i="more"></i></button>
@@ -33,6 +35,7 @@
   <textarea id="input" rows="1" maxlength="5000" placeholder="围绕这个方向提问…" aria-label="节点提问"></textarea>
   <div class="row">
     <button class="chip" id="add" title="手动添加多个分支"><i data-i="fork"></i>加分支</button>
+    <button class="chip" id="promptCopy" data-act="prompt" title="预览并复制带当前分支背景的提问"><i data-i="chat"></i>复制提问</button>
     <label class="picker"><select id="count" aria-label="分支数量"><option value="auto">智能分支</option><option value="0">只回答</option><option value="1">延伸 1 个</option><option value="3">发散 3 个</option><option value="5">发散 5 个</option></select><i data-i="down"></i></label>
     <div class="grow"></div><label for="send" id="provider"></label>
     <button class="send" id="send" aria-label="发送问题"><i data-i="up"></i></button>
@@ -42,6 +45,7 @@
 <aside id="sheet" hidden role="dialog" aria-label="节点操作"></aside>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
+<script type="application/json" id="modes">@@MODES@@</script>
 <script type="application/json" id="seed">@@DATA@@</script>
 <script>@@app.js@@</script>
 </body></html>

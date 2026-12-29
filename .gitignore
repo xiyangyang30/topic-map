@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .env*
 选题导图/
+对话导图/
 .live.json
 .lock
 *.log

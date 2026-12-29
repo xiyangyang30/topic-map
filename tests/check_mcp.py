@@ -26,10 +26,9 @@ async def test():
                 assert not result.isError, result
                 return result.structuredContent or json.loads(result.content[0].text)
 
-            await call("create_map", title="城市里的步行")
+            await call("create_map", title="一起写一个故事", background="主角经营书店。")
             branches = [
-                dict(label=x, reason="先比较", next="查数据")
-                for x in ("路线", "遮阴", "等待", "照明", "座椅")
+                {"label": x} for x in ("雨中的书店", "沉默的书信", "小镇", "消失的伞", "会说话的钟")
             ]
             result = await call(
                 "expand_node",
@@ -40,6 +39,7 @@ async def test():
                 branches=branches,
             )
             assert len(result["created"]) == 5
+            assert result["created"][0]["state"] == "待探索"
             nid = result["created"][1]["id"]
             await call("expand_node", base=1, anchor=nid, branches=branches[:2])
             await call("decide_branch", base=2, node_id=nid, action="stop", reason="资源不足")
@@ -48,7 +48,25 @@ async def test():
             await call("decide_branch", base=3, node_id=nid, action="reopen", reason="资源充足")
             info = await call("read_branch", anchor=nid)
             assert len(info["existing"]) == 2 and info["revision"] == 4
-            print("OK: 5 + 2 independent branches, stop, reopen and scoped read.")
+            assert info["mode"] == "general" and info["background"] == "主角经营书店。"
+            await call("configure_map", base=4, mode="creative")
+            await call("update_node", base=5, node_id=nid, state="进行中", reason="正在写开场")
+            await call(
+                "expand_node",
+                base=6,
+                anchor=nid,
+                branches=[],
+                question="开头呢？",
+                answer="有一封信。",
+            )
+            info = await call("read_branch", anchor=nid)
+            assert info["background"] == "主角经营书店。" and info["mode"] == "creative"
+            assert len(info["existing"]) == 2 and info["conversation"][0]["a"] == "有一封信。"
+            other = await call("read_branch", anchor=result["created"][2]["id"])
+            assert other["conversation"] == []
+            await call("configure_map", base=7, background="")
+            assert (await call("read_map"))["background"] == ""
+            print("OK: 5 + 2 branches, reopen, mode, brief, scoped reply with zero branches.")
 
 
 if __name__ == "__main__":

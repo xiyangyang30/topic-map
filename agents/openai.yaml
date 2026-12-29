@@ -1,4 +1,4 @@
 interface:
-  display_name: "选题导图"
-  short_description: "在可缩放的分支图上拆解选题、继续追问、记录终止与重启理由"
-  default_prompt: "用 $topic-map 打开或更新本课题的导图。按回答中的独立方向分支，保留判断依据和下一步。"
+  display_name: "Topic Map · 对话导图"
+  short_description: "把发散对话里的点子、备选方案和问题展开成可以继续聊的分支"
+  default_prompt: "用 $topic-map 打开或新建当前话题的导图。按内容拆出独立分支，沿选中的分支继续聊，保留取舍理由。"

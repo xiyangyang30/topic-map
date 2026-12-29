@@ -45,7 +45,7 @@ class GraphTests(unittest.TestCase):
         d = self.expand(3, ids[2], ["d"])
         self.assertEqual(c.materialize(d)[ids[1]]["state"], "已终止")
         d = c.commit("demo", 4, lambda _, ns: c.decision(ns, ids[1], "reopen", "新增数据"))
-        self.assertEqual(c.materialize(d)[ids[1]]["state"], "待探究")
+        self.assertEqual(c.materialize(d)[ids[1]]["state"], "待探索")
         d = self.expand(5, leaf, [])
         self.assertEqual(len(c.materialize(d)), 9)
         self.assertIn("样本或事件不足", str(d["events"][2]))
@@ -61,22 +61,61 @@ class GraphTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.decision(c.materialize(d), ks[0], "stop", " ")
         for payload in [
-            dict(parent=ks[0]),
-            dict(links=[["bad", "javascript:bad()"]]),
-            dict(state="已选定"),
-            dict(parent="unknown"),
+            {"parent": ks[0]},
+            {"links": [["bad", "javascript:bad()"]]},
+            {"state": "已选定"},
+            {"parent": "unknown"},
         ]:
             with self.assertRaises(ValueError):
                 c.commit(
                     "demo",
                     1,
-                    dict(
-                        stage="test",
-                        summary="test",
-                        changes=[dict(id=ks[0], reason="test", source="助手建议", **payload)],
-                    ),
+                    {
+                        "stage": "test",
+                        "summary": "test",
+                        "changes": [dict(id=ks[0], reason="test", source="助手建议", **payload)],
+                    },
                 )
         self.assertEqual(c.load(c.directory("demo")), d)
+
+    def test_modes_and_brief(self):
+        for mode, m in c.MODES.items():
+            name = "case-" + mode
+            d = c.commit(
+                name, 0, [], m["example"], mode=mode, background=m["background"], create_only=True
+            )
+            d = c.commit(name, 0, lambda _, ns, ideas=m["ideas"]: c.branch_event(ns, "@", ideas))
+            first = next(iter(c.materialize(d)))
+            ctx = engine.context(d, first)
+            self.assertEqual(ctx["mode"], mode)
+            self.assertEqual(ctx["background"], m["background"])
+            self.assertEqual(ctx["guidance"], m["guidance"])
+            self.assertEqual(ctx["path"][0]["state"], "待探究" if mode == "research" else "待探索")
+            before = c.info(d)["nodes"]
+            updated = c.configure(name, 1, "general", "新限制")
+            self.assertEqual(c.info(updated)["nodes"], before)
+            self.assertEqual(engine.context(updated, first)["background"], "新限制")
+            with self.assertRaises(c.Conflict):
+                c.configure(name, 1, "creative", "不同的限制")
+            with self.assertRaises(ValueError):
+                c.configure(name, 2, "bad", "")
+        self.assertNotIn("新限制", str(engine.context(c.load(c.directory("demo")), "@")))
+
+    def test_legacy_directory(self):
+        c.ROOT = Path(self.tmp.name).resolve() / "对话导图"
+        old = c.ROOT.with_name("选题导图") / "old"
+        old.mkdir(parents=True)
+        saved = {"schema": 1, "title": "原有研究", "events": []}
+        c.save(old, saved)
+        self.assertEqual(c.directory("old"), old)
+        self.assertEqual(c.info(c.load(old))["mode"], "research")
+        c.commit("new", 0, [], "出游", create_only=True)
+        self.assertEqual({item["mode"] for item in c.listing()}, {"research", "general"})
+        self.assertEqual(c.read(old / "记录.json"), saved)
+        self.assertEqual(c.directory("new").parent, c.ROOT)
+        (c.ROOT / "old").mkdir()
+        with self.assertRaises(ValueError):
+            c.directory("old")
 
     def test_legacy_and_isolation(self):
         x = {
@@ -87,7 +126,7 @@ class GraphTests(unittest.TestCase):
             "reason": "证据",
             "source": "数据核对",
         }
-        d = c.commit("demo", 0, dict(stage="stage", summary="old", changes=[x]))
+        d = c.commit("demo", 0, {"stage": "stage", "summary": "old", "changes": [x]})
         self.assertEqual(c.parent(c.materialize(d)["t"]), "#组")
         d = self.expand(1, "#组", ["新方向"])
         new = list(c.materialize(d))[-1]
@@ -108,7 +147,7 @@ class GraphTests(unittest.TestCase):
             data = {
                 "answer": "example",
                 "branches": [
-                    dict(label=f"Example {i}", reason="reason", next="next") for i in range(5)
+                    {"label": f"Example {i}", "reason": "reason", "next": "next"} for i in range(5)
                 ],
             }
             (Path(kwargs["cwd"]) / "reply.json").write_text(json.dumps(data), "utf8")
@@ -130,7 +169,7 @@ class GraphTests(unittest.TestCase):
             "reason": "证据",
             "source": "数据核对",
         }
-        c.commit("demo", 0, dict(stage="stage", summary="old", changes=[x]))
+        c.commit("demo", 0, {"stage": "stage", "summary": "old", "changes": [x]})
         d = c.commit("demo", 1, lambda _, ns: c.decision(ns, "#测试", "stop", "暂不考虑"))
         self.assertIn("#测试", c.info(d)["closed_groups"])
         with self.assertRaises(ValueError):
