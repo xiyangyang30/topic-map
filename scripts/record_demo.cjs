@@ -91,16 +91,20 @@ async function record(page) {
   };
   await note('选一个想继续聊的方向');
   await frame(1350);
-  await point('[data-id="voices"]', 6, 0.65, 0.6);
-  await page.locator('[data-id="market"]').waitFor();
-  await settle(900);
-  await note('在分支里提问，导入回答');
-  await point('#input', 7, 0.16, 0.45);
+  await point('[data-id="voices"] .quick', 7);
+  await page.locator('#dock.near').waitFor();
+  await note('直接追问，自动生成标题');
+  await settle(520);
+  await point('#input', 5, 0.16, 0.45);
   for (const s of ['周末', '去哪里', '录音？', '再给我', '三个点子。']) {
     await page.keyboard.insertText(s);
     await frame(s.endsWith('。') ? 660 : 140);
   }
-  await point('#send', 7);
+  await point('#send', 6);
+  await page.locator('.node:has-text("周末去哪里录音")').waitFor();
+  await settle(1150);
+  await note('导入回答，拆出三个新分支');
+  await point('#provider', 6);
   const reply = page.locator('#reply');
   await reply.waitFor();
   await settle(320);
@@ -109,7 +113,6 @@ async function record(page) {
     '1. 海边的轮渡：听汽笛与海浪。\n2. 巷口的修车摊：记录打气和车铃声。\n3. 雨后的公园：听树叶上的水滴。',
   );
   await frame(860);
-  await note('一次回答，拆出三个新分支');
   await point('[data-act="parse"]', 4);
   assert.equal(
     await page.locator('#branches').inputValue(),
@@ -118,7 +121,7 @@ async function record(page) {
   await settle(980);
   await point('[data-act="append"]', 5);
   await page.locator('.node:has-text("雨后的公园")').waitFor();
-  assert.equal(await page.locator('.node').count(), 6);
+  assert.equal(await page.locator('.node').count(), 4);
   await settle(1100);
   await note('只删去一个不需要的想法');
   await point('.node:has-text("巷口的修车摊")', 6, 0.75, 0.65);
@@ -128,7 +131,7 @@ async function record(page) {
   await settle(900);
   await point('[data-act="confirm-remove"]', 4);
   await page.locator('.node:has-text("巷口的修车摊")').waitFor({ state: 'detached' });
-  assert.equal(await page.locator('.node').count(), 5);
+  assert.equal(await page.locator('.node').count(), 3);
   await settle(900);
   await note('误删了？点撤销就能找回');
   await point('#undo', 10);
@@ -137,7 +140,7 @@ async function record(page) {
   await note('展开全图，回看思路');
   await point('#allMode', 12);
   await page.locator('#toast').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('.node').count(), 14);
+  assert.equal(await page.locator('.node').count(), 15);
   await settle(2200);
   return { frames, delay };
 }

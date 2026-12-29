@@ -13,13 +13,15 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
+import artifacts
 import core as c
 import engine
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 4
+VERSION = 5
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -106,7 +108,7 @@ def serve(loc):
             server.active = time.monotonic()
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                require(0 < size <= 480000, "数据过大或为空")
+                require(0 < size <= 6500000, "数据过大或为空")
                 obj = json.loads(self.rfile.read(size))
                 base = obj["base"]
                 action = obj["action"]
@@ -145,6 +147,18 @@ def serve(loc):
                     return self.reply(200, c.step(key, base, action))
 
                 def build(d, nodes):
+                    if action == "attach":
+                        return c.attach_event(nodes, i, obj["artifacts"])
+                    if action == "followup":
+                        return c.followup_event(
+                            nodes,
+                            i,
+                            obj["question"],
+                            obj.get("answer", ""),
+                            obj.get("title", ""),
+                            obj.get("artifacts"),
+                            obj.get("branches"),
+                        )
                     if action == "remove":
                         return c.removal(nodes, i, obj["keepChildren"])
                     if action == "expand":
@@ -155,6 +169,7 @@ def serve(loc):
                             obj.get("question", ""),
                             obj.get("answer", ""),
                             "助手建议" if obj.get("answer") else "用户判断",
+                            obj.get("artifacts"),
                         )
                     if action in ("stop", "reopen"):
                         return c.decision(
@@ -253,6 +268,8 @@ def main():
             "import",
             "decide",
             "configure",
+            "attach",
+            "followup",
             "remove",
             "undo",
             "redo",
@@ -260,6 +277,8 @@ def main():
     )
     ap.add_argument("--action", dest="decision", choices=["stop", "reopen"])
     ap.add_argument("--node")
+    ap.add_argument("--file", action="append")
+    ap.add_argument("--url", action="append")
     ap.add_argument("--keep-children", action="store_true")
     ap.add_argument("--reason", default="")
     ap.add_argument("key", nargs="?")
@@ -281,6 +300,35 @@ def main():
             )
     require(a.key, "缺少主题代号")
     loc = directory(a.key)
+    if a.action in ("attach", "followup"):
+        require(a.node, "请指定 --node")
+        outputs = artifacts.from_workspace(
+            Path.cwd(), a.file, [(urlsplit(u).hostname or "链接", u) for u in (a.url or [])]
+        )
+        if a.action == "attach":
+            return c.info(
+                c.commit(a.key, a.base, lambda _, ns: c.attach_event(ns, a.node, outputs))
+            )
+        raw = json.loads(
+            (sys.stdin.buffer.read() if a.input == "-" else Path(a.input).read_bytes()).decode(
+                "utf-8-sig"
+            )
+        )
+        return c.info(
+            c.commit(
+                a.key,
+                a.base,
+                lambda _, ns: c.followup_event(
+                    ns,
+                    a.node,
+                    raw["question"],
+                    raw.get("answer", ""),
+                    raw.get("title", ""),
+                    outputs,
+                    raw.get("branches"),
+                ),
+            )
+        )
     if a.action in ("undo", "redo"):
         return c.info(c.step(a.key, a.base, a.action))
     if a.action == "remove":

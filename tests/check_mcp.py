@@ -73,6 +73,31 @@ async def test():
             assert (await call("read_branch", anchor=nid))["conversation"][0]["a"] == "有一封信。"
             assert len((await call("edit_history", base=10, action="redo"))["nodes"]) == 4
             print("OK: subtree deletion, undo and redo with preserved conversation.")
+            (Path(tmp) / "example.md").write_text("# 清单", encoding="utf8")
+            child = (
+                await call(
+                    "record_followup",
+                    base=11,
+                    anchor="@",
+                    question="如何开篇？",
+                    answer="下雨了。",
+                    files=["example.md"],
+                )
+            )["created"]
+            await call(
+                "attach_artifacts",
+                base=12,
+                anchor=child["id"],
+                links=[["网址", "https://example.org/"]],
+            )
+            context = await call("read_branch", anchor=child["id"])
+            assert context["conversation"] == [{"q": "如何开篇？", "a": "下雨了。"}]
+            assert context["artifacts"] == [
+                {"name": "example.md"},
+                {"name": "网址", "url": "https://example.org/"},
+            ]
+            assert not (await call("read_branch", anchor="@"))["artifacts"]
+            print("OK: independent follow-up, files and URL ownership.")
             print("OK: 5 + 2 branches, reopen, mode, brief, scoped reply with zero branches.")
 
 

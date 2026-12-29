@@ -6,15 +6,30 @@
 
 [![操作演示。选中城市声音地图，导入回答并拆成三个分支，删除其中一个，再撤销并回到全图](docs/demo.gif)](https://xiyangyang30.github.io/topic-map/)
 
-**19 秒看完一次探索**　选择方向 → 提问并导入回答 → 拆成三个分支 → 删除一个 → 撤销 → 回看全图。也可以[查看静态截图](docs/preview.png)。
+**20 秒看完一次探索**　点节点气泡 → 直接追问 → 自动生成标题 → 导入回答并拆成三个分支 → 删除与撤销 → 回看全图。也可以[查看静态截图](docs/preview.png)。
 
 ## 先试一下
 
 打开[在线演示](https://xiyangyang30.github.io/topic-map/)，或下载本仓库，直接双击 [docs/index.html](docs/index.html)。在示例中选择「城市声音地图」，再点「清晨的菜场」查看想法和下一步。
 
 1. 点「新建」，写下自己的话题。使用默认的「自由探索」即可开始，也可直接点一种方式下的示例，得到一张独立的新图。
-2. 选中一个方向，写下问题。点击「复制提问」检查即将复制的内容，再放入任意 AI 对话。回到图中点「导入回答」，可从编号、项目符号或 Markdown 标题提取方向，核对后保存。只保存问答时，把方向列表留空。
+2. 点节点右上角的气泡，直接问「周末去哪里录音？再给我三个点子。」按 Enter，子节点就有了标题。桌面端在卡片旁输入，窄屏使用底部输入框。
 3. 点击顶部文件夹切换已保存的图。新建和导入都会打开新的副本。浏览器副本只在当前设备、浏览器和页面路径中保存，换设备或清除浏览数据前请导出 JSON。
+
+### 在节点里接着聊
+
+**本机版**使用已登录的 Codex 生成短标题和回答。点击气泡使用「追问建分支」，新节点保存这次问答和文件。如果回答中出现多个独立的想法，会在这个新节点下继续分叉。想让几个方向直接成为当前节点的下级，可以在普通输入框选择「智能分支」。只想补充已有讨论时，选「只回答」。
+
+**网页版和离线副本**用本地规则提取标题。点「复制提问」检查分支背景，粘贴到你的 AI，再通过「导入回答」补到新节点。「从列表提取方向」可从编号、项目符号或 Markdown 标题提取新方向，核对后保存。只保存问答时，方向列表留空。
+
+「讨论与变更」只展示本节点的问答、操作与修改。点「上级」回看来源，点顶部历史图标浏览整张图的讨论历程。
+
+### 文件与链接
+
+- 节点详情自动收集本节点回答中的网页链接、MCP 附件和本机生成的文件。点「添加」可手动附上文件或网址。文件名相同但内容不同的版本会分别保留。
+- 在本机试着问「帮我做一份三行的 Excel 录音准备表，再写一份 Word 清单」。支持生成基础 .xlsx 表格、.docx 文档以及 Markdown、Python 等文本文件。表格为单张工作表，内容按文本保存。代码仅供下载，不自动执行。
+- 既有路径引用只提供复制路径，应用不会擅自读取电脑里的文件。需要可下载的副本时，请附上原文件。每次最多 16 项，合计 4 MiB。浏览器存储空间有限，大文件请保留原件。
+- 附件随导图、离线页面和 JSON 备份保存，撤销或删除后仍可能存在于历史记录里。本机追问只携带当前节点的附件名称和链接，不会把附件正文传给模型。公开分享建议先检查 Markdown 大纲。
 
 ## 改变主意时
 
@@ -56,6 +71,8 @@
 | 无限平移、缩放、聚焦分支、展开全图 | 支持 | 支持 |
 | 新增、整批提取、终止、重启、历史与 JSON 导出 | 支持 | 支持 |
 | 撤销、重做、单节点或整支删除、Markdown 大纲 | 支持 | 支持 |
+| 直接追问和标题 | 从问题提取标题，手动接入回答 | Codex 自动命名并回答 |
+| 节点产物 | 上传、下载、提取链接 | 另支持模型生成文件和 MCP 归档 |
 | 直接提问 | 复制提问，粘贴回答 | 通过已登录的 Codex CLI |
 | 多个助手共同维护 | 导出后转入本地 | 通过 MCP 或 CLI 写入项目记录 |
 | 存储 | 当前浏览器按图独立保存 | 每个工作区多张图，按文件保存 |
@@ -84,8 +101,9 @@ python -X utf8 scripts/map.py show story
 ## 操作
 
 - 按住空白区域拖动画布，用滚轮或双指缩放，按 F 适应窗口。卡片可以单独拖动，位置仅在本次打开期间保留。用右上角「全图」和菜单切换双侧或自上向下布局。
-- 点分组聚焦，下方输入框会随当前节点切换。点叶节点查看资料和历史，点「追问」回到输入框。选择「智能分支」「只回答」或指定 1、3、5 个方向。用 Shift + Enter 换行。
-- 「加分支」支持一次输入多行。同一上级下重名会跳过。相邻分支的问答独立。用户终止一个节点后会暂停它和下属方向，重启恢复之前的判断。暂缓和排除的记录单独保留。
+- 左上角菜单按文件、编辑、视图、导出分组。悬停展开子菜单，窄屏点击后在原位切换。键盘支持方向键、Enter 和 Esc。右上角「…」保留常用操作。
+- 点击分组聚焦，右键节点看详情。点气泡或「追问」输入问题，按 Shift + Enter 换行。标题可以在详情里修改。
+- 在「编辑 → 手动添加分支」可一次输入多行。同一上级下重名会跳过。新追问遇到同名标题会自动编号。终止会暂停节点和下属方向，重启恢复之前的判断。
 - 本机直接提问使用 [Codex CLI](https://developers.openai.com/codex/noninteractive/)。先用 `codex login` 登录并确保 `codex` 在 PATH 中。第一次发送前会提示，调用使用现有额度。应用用临时、只读的 `codex exec` 请求结构化回答，模型可能漏拆或重复，结果仍需检查。只带中心话题、对话方式、共同背景、当前路径、直属分支标题与本节点最近五次问答，不读取其他聊天。此调用独立于原来的聊天会话。
 - 其他 AI 可通过下方 MCP 直接写回答和分支，无需安装 Codex。MCP 本身不保证宿主提供常驻侧边栏。使用宿主的网页预览或本机浏览器打开 `open_map` 返回的地址。画布会自动读入后续修改。
 
@@ -123,7 +141,9 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 | list_maps / create_map | 列出当前工作区的图，或按 key 和标题新建，mode 和 background 可选 |
 | configure_map | 传 key、base 和需要修改的 mode 或 background。传空字符串清除背景 |
 | read_map / read_branch | 读取当前版本、稳定节点编号、状态，或当前分支的上下文 |
-| expand_node | 传 key、base、anchor、branches。每项 label 必填，reason、next 可选。可另带 question 和 answer。只保存问答时传空数组 |
+| record_followup | 传 key、base、anchor、question，可附 answer、精炼的 title、branches、files 和 links。追问新建子节点，多个方向在其下展开 |
+| expand_node | 给当前节点附加问答与同级方向。每项 label 必填，reason、next 可选。只保存问答时传空数组。可附 files 和 links |
+| attach_artifacts | 给已有节点附上工作区相对路径 files 和 [名称, 网址] 对组成的 links 数组。导图保存文件副本 |
 | update_node | 记录判断、下一步和来源，可附链接 |
 | decide_branch | 明确决定后，stop 或 reopen，并填写理由 |
 | remove_branch | 传 key、base、node_id 和 keep_children。true 保留下级，false 移除整支 |
@@ -133,6 +153,8 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 中心话题的 anchor 是 `@`，已有组用 `#组名`，其他分支用 read_map 返回的 id。base 是最近读取的 revision，冲突后先重新读取。工具只处理配置的工作区，不自动监听全部对话。多个项目可分别指定不同的 MCP 服务器名和工作区。
 
 命令行对应 `python -X utf8 scripts/map.py remove story --node route --keep-children --base 3`、`python -X utf8 scripts/map.py undo story --base 4` 和 `python -X utf8 scripts/map.py redo story --base 5`。将 story、route 和版本号替换为实际值。去掉 `--keep-children` 会移除整条分支。撤销后版本号仍递增，旧版本写入会被拒绝。
+
+用命令行将已有产物附到指定节点时，可运行 `python -X utf8 scripts/map.py attach story --node route --base 6 --file notes/outline.md --url https://example.org`。替换示例路径、网址、节点与版本号。也可用 `followup story --node route --base 6 --input reply.json` 整体写入追问，JSON 中提供 question，其他字段 title、answer、branches 可选，附件通过 --file 和 --url 指定。
 
 ## Codex 技能
 
@@ -156,5 +178,7 @@ uv run python -X utf8 tests/check_mcp.py
 重新录制演示时，先构建页面，开发环境另装 Playwright、Chromium 和 sharp 0.35 或更高版本，再运行 `node scripts/record_demo.cjs`。脚本在空白浏览器环境使用公开例子和预设回答，录制网页操作，生成 `docs/demo.gif` 和静态预览。无需账号，不读取本地导图。
 
 ## 设计参考
+
+节点产物参考了 Xmind 的[附件](https://xmind.com/user-guide/attachment-new)和[链接](https://xmind.com/user-guide/link-new)操作，级联菜单的键盘交互参考了 [W3C 菜单模式](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/)。
 
 从 [ThoughtDAG](https://github.com/chenxiachan/thoughtdag) 借鉴分支对话的思路。[tldraw](https://tldraw.dev/sdk-features/history) 展示了怎样把多个变化合并为一步撤销。[SimpleMindMap](https://wanglin2.github.io/mind-map-docs/course/course3.html) 和 [React Flow](https://reactflow.dev/examples/nodes/delete-middle-node) 展示了单独移除中间节点并接回下级的操作。画布、分支记录器和 MCP 接口独立实现。

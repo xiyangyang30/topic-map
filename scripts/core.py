@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import artifacts
+
 HOME = Path(__file__).resolve().parents[1]
 ROOT = Path.cwd().resolve() / "对话导图"
 MODES = json.loads((HOME / "assets" / "modes.json").read_text("utf8"))
@@ -299,6 +301,19 @@ def apply_removal(nodes, event):
     return removed
 
 
+def owner(event):
+    return event.get("thread", event.get("anchor"))
+
+
+def output_index(doc):
+    """Metadata only. Never send attachment bytes to a model as graph context."""
+    result = {}
+    for e in timeline(doc)[0]:
+        for a in e.get("artifacts", []):
+            result.setdefault(owner(e), []).append({k: v for k, v in a.items() if k != "data"})
+    return result
+
+
 def materialize(d):
     require(
         d.get("schema") == 1
@@ -324,12 +339,32 @@ def materialize(d):
                 "question",
                 "answer",
                 "groupDecision",
+                "thread",
+                "artifacts",
                 "settings",
                 "remove",
             }
             and all(nonempty(event.get(k)) for k in ("stage", "summary", "recorded")),
             "记录缺少标题或摘要",
         )
+        if "artifacts" in event:
+            require("anchor" in event and "groupDecision" not in event, "附件需要归属节点")
+            artifacts.validate(event["artifacts"])
+        if "thread" in event:
+            require(
+                nonempty(event.get("question"))
+                and event.get("anchor")
+                and event["changes"]
+                and all(
+                    x.get("parent") == event["thread"] and x["id"] not in current
+                    for x in event["changes"][1:]
+                )
+                and event["thread"] not in current
+                and event["changes"][0].get("id") == event["thread"]
+                and event["changes"][0].get("parent") == event["anchor"]
+                and "groupDecision" not in event,
+                "追问必须新建独立的下级方向",
+            )
         if "remove" in event:
             removed.update(apply_removal(current, event))
             continue
@@ -368,11 +403,17 @@ def materialize(d):
         qa = "question" in event or "answer" in event
         if qa:
             require(
-                "anchor" in event and all(nonempty(event.get(k)) for k in ("question", "answer")),
+                "anchor" in event
+                and nonempty(event.get("question"))
+                and (
+                    nonempty(event.get("answer")) or ("thread" in event and "answer" not in event)
+                ),
                 "问答需包含节点、问题与回答",
             )
         require(
-            isinstance(event.get("changes"), list) and (event["changes"] or qa), "不能提交空记录"
+            isinstance(event.get("changes"), list)
+            and (event["changes"] or qa or event.get("artifacts")),
+            "不能提交空记录",
         )
         seen = set()
         for x in event["changes"]:
@@ -467,6 +508,7 @@ def view(d, mode="offline"):
 def info(d):
     nodes = materialize(d)
     done, pending, start, _ = timeline(d)
+    available = anchors(nodes)
     return {
         "title": d["title"],
         **settings(d),
@@ -475,6 +517,7 @@ def info(d):
         "redo": pending[-1]["summary"] if pending else None,
         "latest": d["events"][-1]["summary"] if d["events"] else "",
         "closed_groups": nodes.closed_groups,
+        "artifacts": {i: ls for i, ls in output_index(d).items() if i in available},
         "nodes": [dict(n, parent=parent(n)) for n in nodes.values()],
     }
 
@@ -562,7 +605,59 @@ def commit(
         return save(loc, d)
 
 
-def branch_event(nodes, anchor, branches, question="", answer="", source="助手建议"):
+def attach_event(nodes, anchor, outputs):
+    require_open(nodes, anchor)
+    artifacts.validate(outputs)
+    return {
+        "stage": "添加产物",
+        "summary": "、".join(a["name"] for a in outputs)[:140],
+        "anchor": anchor,
+        "artifacts": outputs,
+        "changes": [],
+    }
+
+
+def short_title(question, title=""):
+    value = re.sub(r"\s+", " ", title or question).strip()
+    value = re.sub(
+        r"^(?:请问|请你|请|能不能|如何|可以|帮我|给我|想知道|能否|说说|介绍一下|再|一下)+",
+        "",
+        value,
+    )
+    value = re.split(r"[？?！!。；;\n]", value, maxsplit=1)[0].strip(' ，,：:「」《》“”"')
+    value = value or question.strip()
+    return value[:22].rstrip() + ("…" if len(value) > 22 else "")
+
+
+def followup_event(nodes, anchor, question, answer="", title="", outputs=None, branches=None):
+    require_open(nodes, anchor)
+    require(nonempty(question) and len(question) <= 5000, "请先输入追问")
+    stem = short_title(question, title)
+    label = stem
+    existing = {n["label"].strip().casefold() for n in nodes.values() if parent(n) == anchor}
+    index = 2
+    while label.casefold() in existing:
+        label = f"{stem} · {index}"
+        index += 1
+    event = branch_event(
+        nodes, anchor, [{"label": label, "reason": question.strip()}], source="讨论记录"
+    )
+    event.update(
+        thread=event["changes"][0]["id"], stage="分支追问", question=question.strip(), summary=label
+    )
+    if answer:
+        event["answer"] = answer
+    if branches:
+        scope = Nodes(nodes.mode)
+        scope[event["thread"]] = event["changes"][0]
+        nested = branch_event(scope, event["thread"], branches)
+        event["changes"].extend(nested["changes"])
+    if outputs:
+        event["artifacts"] = outputs
+    return event
+
+
+def branch_event(nodes, anchor, branches, question="", answer="", source="助手建议", outputs=None):
     require_open(nodes, anchor)
     require(isinstance(branches, list) and len(branches) <= 40, "一次最多添加 40 个分支")
     name = nodes[anchor]["label"] if anchor in nodes else anchor[1:] or "中心话题"
@@ -597,6 +692,8 @@ def branch_event(nodes, anchor, branches, question="", answer="", source="助手
         "summary": "从「" + name + "」新增 " + str(len(changes)) + " 个方向",
         "changes": changes,
     }
+    if outputs:
+        event["artifacts"] = outputs
     if question or answer:
         event.update(question=question, answer=answer, summary=question[:130])
     else:

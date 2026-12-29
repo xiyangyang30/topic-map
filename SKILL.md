@@ -23,6 +23,10 @@ python -X utf8 $map show topic-key
 
 ## 按内容分支
 
+- 用户沿一个节点提出具体新问题时，优先使用 record_followup。用问题核心内容拟简短 title，无需用户先写标题。用 answer 记录答复，分出的独立方向放在 branches。问答和产物归新节点所有。若只补充当前讨论或直接给出多个并列方向，使用 expand_node。
+- 生成 Word、Excel、Markdown、Python 等文件后，一并用 files 传入用户本次要求交付的工作区相对路径。给出核验过的网址时用 links 传名称和网址对。已有节点可用 attach_artifacts 补充。只附本次交付，不自动收集其他文件、密钥、临时文件或私人原始数据。超限时向用户说明，保留路径。每次最多 16 项，文件合计 4 MiB。
+- CLI 可用 `followup topic-key --node route --base 3 --input reply.json --file outputs/outline.md`，JSON 中提供 question，可附 title、answer 和 branches。已有节点用 `attach topic-key --node route --base 4 --file outputs/outline.md`，也支持 --url。使用实际版本与节点代号。
+
 - 一次提出五种结局、五条路线或五个可独立探索的方向，一次写入五个同级分支。描述各自的特点和有用的下一步。解释、润色、总结或比较已有方案时可以只保存简短问答。不要将一次解释的五个步骤自动拆成五个方向。
 - 子问题用 parent 指向稳定 id，只延伸有关系的分支。已有节点沿用 id。重要新想法、判断和取舍及时写入，普通寒暄和重复说明跳过。并发冲突后重新读取，按最新版本合并。
 - 使用 expand_node 一次提交所有新方向，每项 label 必填，reason 为说明，next 可选。纯问答传空数组和简短的 question、answer。使用 update_node 记录进展。只有用户明确决定时才能选定或终止。用 decide_branch 记录终止理由和重启，终止期间不添加子方向。

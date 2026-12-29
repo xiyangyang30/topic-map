@@ -7,7 +7,7 @@
   const live = document.body.dataset.mode === 'live',
     demo = document.body.dataset.mode === 'demo';
   if (live) {
-    $('provider').removeAttribute('for');
+    $('provider').disabled = true;
     $('library').hidden = true;
     $('promptCopy').hidden = true;
   }
@@ -27,6 +27,8 @@
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   const shapes = {
+    clip: 'M20 10 10 20a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L8 18a2 2 0 0 1-3-3l10-10',
+    check: 'M5 12l4 4L19 6',
     down: 'M6 9l6 6 6-6',
     up: 'M12 20V4m-7 7 7-7 7 7',
     right: 'M9 5l7 7-7 7',
@@ -70,6 +72,8 @@
     );
   }
   document.querySelectorAll('[data-i]').forEach((e) => (e.outerHTML = icon(e.dataset.i)));
+  const fileExt =
+    /\.(?:xlsx?|docx?|pdf|pptx?|csv|tsv|txt|md|py|r|json|ipynb|jpe?g|webp|png|gif|zip|html|js|sql|tex|ya?ml|sav|dta|rds)$/i;
   const seed = JSON.parse($('seed').textContent);
   let doc = seed,
     selected = R,
@@ -164,6 +168,16 @@
       throw Error('历史起点无效');
     for (const [pos, e] of d.events.entries()) {
       if (!Array.isArray(e.changes)) throw Error('记录格式无效');
+      if (e.artifacts) checkOutputs(e.artifacts);
+      if (
+        e.thread &&
+        (!e.changes.length ||
+          e.changes.slice(1).some((x) => x.parent !== e.thread) ||
+          e.changes[0].id !== e.thread ||
+          e.changes[0].parent !== e.anchor ||
+          !e.question)
+      )
+        throw Error('追问节点记录无效');
       if (!Object.hasOwn(e, 'history')) {
         done.push(e);
         pending.length = 0;
@@ -609,12 +623,11 @@
       element.innerHTML = `<div class="topic">${number}<b>${esc(n.label)}</b></div><div class="meta"><span class="dot"></span>${esc(n.state)}${badge}</div>`;
     }
     if (!n.frozen)
-      element.innerHTML += `<button class="quick" title="添加子方向" data-action="child" aria-label="添加子方向">${icon('plus')}</button>`;
+      element.innerHTML += `<button class="quick" title="追问并自动命名" aria-label="在此节点追问">${icon('chat')}</button>`;
     element.onclick = (e) => {
       if (moved) return;
       if (e.target.closest('.quick')) {
-        select(id);
-        addPanel();
+        quickAsk(id);
         return;
       }
       if (view !== 'branch') {
@@ -671,6 +684,7 @@
     else transform();
   }
   function select(id) {
+    if (selected !== id) resetComposer();
     if (selected !== id) drafts.set(selected, $('input').value);
     selected = id;
     const n = items.get(id);
@@ -698,7 +712,7 @@
         ? id === R
           ? profile().prompt
           : '接着聊「' + cut(n.label, 20) + '」…'
-        : '输入问题，再粘贴 AI 回答…';
+        : '输入追问，按回车生成新分支…';
     $('send').disabled = n.frozen || busy;
     $('input').disabled = n.frozen;
     $('add').disabled = n.frozen;
@@ -706,11 +720,44 @@
     $('count').disabled = !live || busy || n.frozen;
     $('count').parentElement.hidden = !live;
     $('provider').textContent = busy ? '回答中' : live ? 'Codex' : '导入回答';
+    $('provider').disabled = live || n.frozen;
     $('send').title = live
       ? '通过本机 Codex CLI 发送当前节点路径和本节点最近问答，使用现有额度'
-      : '粘贴其他 AI 的回答并拆分方向';
-    $('send').setAttribute('aria-label', live ? '发送问题' : '导入回答');
-    $('send').innerHTML = busy ? '<span class="spinning"></span>' : icon(live ? 'up' : 'right');
+      : '保存追问并自动生成子标题，无需 AI';
+    $('send').setAttribute('aria-label', live ? '发送问题' : '保存追问');
+    $('send').innerHTML = busy ? '<span class="spinning"></span>' : icon('up');
+  }
+  function resetComposer() {
+    $('dock').classList.remove('near', 'asking');
+    if ($('count').value === 'followup') $('count').value = 'auto';
+  }
+  function quickAsk(id) {
+    if (items.get(id).frozen || busy) return;
+    hide();
+    select(id);
+    $('count').value = 'followup';
+    $('dock').classList.add('asking');
+    const label = cut(title(id), 18);
+    $('input').placeholder = live
+      ? '追问「' + label + '」，自动生成标题…'
+      : '写下问题，按回车生成子标题…';
+    const place = () => {
+      const node = [...$('nodes').children].find((el) => el.dataset.id === id);
+      const dock = $('dock');
+      if (!node || !dock.classList.contains('asking') || innerWidth < 720 || innerHeight < 520)
+        return;
+      const r = node.getBoundingClientRect();
+      dock.classList.add('near');
+      const w = dock.offsetWidth,
+        h = dock.offsetHeight;
+      let x = r.left + (r.width - w) / 2,
+        y = r.bottom + 14;
+      if (y + h > innerHeight - 12) y = r.top - h - 14;
+      dock.style.setProperty('--ask-x', Math.max(12, Math.min(x, innerWidth - w - 12)) + 'px');
+      dock.style.setProperty('--ask-y', Math.max(68, Math.min(y, innerHeight - h - 10)) + 'px');
+    };
+    $('input').focus({ preventScroll: true });
+    requestAnimationFrame(() => requestAnimationFrame(place));
   }
   function jump(id, mode = 'branch') {
     hide();
@@ -727,11 +774,13 @@
     if (!n.kids.length) details();
   }
   function hide() {
+    resetComposer();
     $('popup').hidden = true;
     $('sheet').hidden = true;
     document.body.classList.remove('inspect');
   }
   function sheet(name, html, actions = '') {
+    $('dock').classList.remove('near');
     $('toast').hidden = true;
     $('popup').hidden = true;
     const s = $('sheet');
@@ -758,23 +807,226 @@
   function row(n) {
     return `<button class="item" data-go="${esc(n.id)}"><span class="grow">${esc(n.label)}</span>${pill(n)}${icon('right')}</button>`;
   }
-  function sourceLink(pair) {
-    const [label, url] = Array.isArray(pair) ? pair : [];
-    if (!/^https?:\/\//i.test(url)) return '';
-    return `<p><a href="${esc(url)}" target="_blank" rel="noreferrer noopener">${esc(label)} ↗</a></p>`;
+  function owner(e) {
+    return e.thread ?? e.anchor;
+  }
+  function pendingQuestion(id) {
+    const first = edits.done.find((e) => e.thread === id && !e.answer);
+    return first &&
+      !edits.done.some((e) => owner(e) === id && e.answer && e.question === first.question)
+      ? first.question
+      : '';
   }
   function entry(e, id = null) {
-    const changes = e.changes.filter((n) => !id || id === n.id);
-    return `<article class="entry"><time>${esc(e.recorded?.slice(0, 16).replace('T', ' '))} · ${e.retrospective ? '回溯 · ' : ''}${esc(e.stage)}</time>
- <strong>${esc(e.question || e.summary)}</strong>${e.answer ? '<p>' + esc(e.answer) + '</p>' : ''}
- ${id ? changes.map((n) => `<p>${esc(n.state || n.source)} · ${esc(n.reason)}</p>`).join('') : changes.map((n) => linkTo(n.id)).join('')}${id && e.anchor === id ? e.changes.map((n) => linkTo(n.id)).join('') : ''}</article>`;
+    const direct = !id || owner(e) === id;
+    const changed = e.changes.find((x) => x.id === id);
+    const children = e.changes.filter((x) => x.id !== id);
+    const heading = direct ? e.question || e.summary : changed?.label || title(id);
+    const body = direct ? e.answer : changed?.reason;
+    const stage = direct ? e.stage : '节点更新';
+    return (
+      '<article class="entry"><time>' +
+      esc(e.recorded?.slice(0, 16).replace('T', ' ')) +
+      ' · ' +
+      (e.retrospective ? '回溯 · ' : '') +
+      esc(stage) +
+      '</time>' +
+      '<strong>' +
+      esc(heading) +
+      '</strong>' +
+      (body ? '<p>' + esc(body) + '</p>' : '') +
+      (direct ? children.map((x) => linkTo(x.id)).join('') : '') +
+      '</article>'
+    );
+  }
+  function historyFor(id) {
+    let created = false;
+    const own = [];
+    for (const e of edits.done) {
+      const change = e.changes.some((x) => x.id === id);
+      const direct = owner(e) === id;
+      // First appearance in a parent's batch is provenance, never the child's Q&A.
+      if ((direct && !(e.thread && !e.answer && !pendingQuestion(id))) || (change && created))
+        own.push(e);
+      if (change) created = true;
+    }
+    return own.reverse();
+  }
+  function webURL(raw) {
+    if (
+      typeof raw !== 'string' ||
+      !/^(https?):\/\//i.test(raw) ||
+      /[\s\\]/.test(raw) ||
+      raw.length > 4096
+    )
+      return '';
+    try {
+      const url = new URL(raw);
+      if (!url.hostname || url.username || url.password) return '';
+      return url.href;
+    } catch {
+      return '';
+    }
+  }
+  function checkOutputs(list) {
+    if (!Array.isArray(list) || !list.length || list.length > 16)
+      throw Error('每次添加 1 到 16 份产物');
+    let total = 0;
+    for (const item of list) {
+      if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 180)
+        throw Error('缺少文件名或链接名称');
+      if (item.url && webURL(item.url) && !Object.hasOwn(item, 'data')) continue;
+      if (
+        item.url ||
+        !fileExt.test(item.name) ||
+        /[\\/:*?"<>|\x00-\x1f]/.test(item.name) ||
+        typeof item.data !== 'string'
+      )
+        throw Error('附件类型或链接无效');
+      total += atob(item.data).length;
+    }
+    if (total > 4194304) throw Error('每次附件合计最多 4 MB');
+    return list;
+  }
+  function collectOutputs(n, hist) {
+    const results = [],
+      seen = new Set();
+    const addLink = (name, raw) => {
+      const url = webURL(raw);
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      results.push({ name: name || new URL(url).hostname, url });
+    };
+    for (const e of hist)
+      if (owner(e) === n.id)
+        for (const a of e.artifacts || []) {
+          if (a.url) addLink(a.name, a.url);
+          else if (!results.some((f) => f.name === a.name && f.data === a.data)) results.push(a);
+        }
+    for (const [name, url] of n.links || []) addLink(name, url);
+    const texts = hist.filter((e) => owner(e) === n.id && e.answer).map((e) => e.answer);
+    if (n.reason && !hist.some((e) => e.thread === n.id && e.question === n.reason))
+      texts.push(n.reason);
+    const files = new Set(results.filter((f) => !f.url).map((f) => f.name));
+    for (const text of texts) {
+      let rest = text.replace(
+        /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s]+?)\)(?=\s|$|[。，、！；,;.!?])/gi,
+        (_, name, url) => {
+          addLink(name, url);
+          return ' ';
+        },
+      );
+      rest = rest.replace(/https?:\/\/[^\s<>"'，。；、！？【】「」]+/gi, (raw) => {
+        let url = raw.replace(/[.,;!?。\]）]+$/g, '');
+        while (url.endsWith(')') && url.split(')').length > url.split('(').length)
+          url = url.slice(0, -1);
+        addLink('', url);
+        return ' ';
+      });
+      for (const [match] of rest.matchAll(
+        /(?:[a-z]:[\\/]|sandbox:\/|\.{0,2}\/|(?:[\p{L}\d_-]+[\\/])+)[^\n"'<>|，。；）)]*?\.[a-z0-9]{1,6}(?=$|[\s\x60),.;\]，。；）])/giu,
+      )) {
+        const name = match.split(/[\\/]/).at(-1);
+        if (!fileExt.test(name) || files.has(name) || seen.has(match)) continue;
+        seen.add(match);
+        results.push({ name, path: match });
+      }
+    }
+    return results;
+  }
+  function outputRow(item, index) {
+    const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
+    const tip = item.url
+      ? new URL(item.url).hostname
+      : item.path
+        ? '仅记录路径 · 点击复制'
+        : Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB · 下载';
+    const inner =
+      '<span class="ext">' +
+      esc(label) +
+      '</span><span class="fileName">' +
+      esc(item.name) +
+      '<small>' +
+      esc(tip) +
+      '</small></span>' +
+      icon(item.url ? 'external' : item.path ? 'link' : 'save');
+    if (item.url)
+      return (
+        '<a class="artifact" target="_blank" rel="noreferrer noopener" href="' +
+        esc(webURL(item.url)) +
+        '" title="' +
+        esc(item.url) +
+        '">' +
+        inner +
+        '</a>'
+      );
+    return (
+      '<button class="artifact" data-file="' +
+      index +
+      '" title="' +
+      esc(item.path || item.name) +
+      '">' +
+      inner +
+      '</button>'
+    );
+  }
+  function bindFiles(outputs) {
+    for (const b of $('sheet').querySelectorAll('[data-file]'))
+      b.onclick = async () => {
+        const a = outputs[Number(b.dataset.file)];
+        if (a.path) {
+          try {
+            await navigator.clipboard.writeText(a.path);
+            toast('已复制路径');
+          } catch {
+            sheet('文件路径', '<p>' + esc(a.path) + '</p>');
+          }
+          return;
+        }
+        const buf = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = a.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      };
+  }
+  function attachPanel() {
+    sheet(
+      '添加产物',
+      '<div class="muted">保存到「' +
+        esc(title(selected)) +
+        '」</div>' +
+        '<label class="field">文件<input type="file" multiple id="fileList"></label><p class="muted">可同时选择多个文件，合计最多 4 MB。副本会保存在这张图和完整备份中。</p>' +
+        '<label class="field">网址<input type="url" id="fileURL" placeholder="https://"></label>' +
+        '<label class="field">链接名称（选填）<input id="fileLabel" maxlength="180"></label>',
+      act('details', '取消') + act('saveFiles', '添加到节点', 'primary'),
+    );
+  }
+  async function readFiles() {
+    const files = [...$('fileList').files],
+      url = $('fileURL').value.trim(),
+      name = $('fileLabel').value.trim();
+    if (files.reduce((s, f) => s + f.size, 0) > 4194304) throw Error('每次附件合计最多 4 MB');
+    if (url && !webURL(url)) throw Error('请输入完整的 http 或 https 网址');
+    const outputs = [];
+    if (url) outputs.push({ name: name || new URL(url).hostname, url });
+    for (const f of files) {
+      if (!fileExt.test(f.name)) throw Error('暂不支持这种文件类型');
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let binary = '';
+      for (let j = 0; j < buf.length; j += 32768)
+        binary += String.fromCharCode(...buf.subarray(j, j + 32768));
+      outputs.push({ name: f.name, data: btoa(binary) });
+    }
+    return checkOutputs(outputs);
   }
   function details() {
     const n = items.get(selected),
       i = n.id;
-    const hist = edits.done
-      .filter((e) => e.anchor === i || e.changes.some((k) => k.id === i))
-      .reverse();
+    const hist = historyFor(i),
+      outputs = collectOutputs(n, hist);
     let extra = '',
       actions = '';
     if (n.parent) extra += `<div class="muted">上级 ${linkTo(n.parent)}</div>`;
@@ -786,10 +1038,24 @@
         '</div>';
       if (doc.background) extra += '<h3>共同背景</h3><p>' + esc(doc.background) + '</p>';
     }
-    if (n.reason)
+    if (n.reason && !edits.done.some((e) => e.thread === i && e.question === n.reason))
       extra += `<h3>${n.state === '已终止' ? '终止理由' : modeOf(doc) === 'research' ? '判断依据' : '想法与说明'}</h3><p>${esc(n.reason)}</p>`;
     if (n.next && !n.frozen) extra += '<h3>下一步</h3><p>' + esc(n.next) + '</p>';
-    if (n.links?.length) extra += '<h3>参考资料</h3>' + n.links.map(sourceLink).join('');
+    if (pendingQuestion(i))
+      extra +=
+        '<div class="pending"><p>' +
+        esc(pendingQuestion(i)) +
+        '</p>' +
+        (!n.frozen ? act('paste', '补充回答', 'secondary') : '') +
+        '</div>';
+    if (outputs.length || !n.frozen)
+      extra +=
+        '<div class="files-title"><h3>文件与链接' +
+        (outputs.length ? ' · ' + outputs.length : '') +
+        '</h3>' +
+        (!n.frozen ? act('attach', icon('clip') + '添加', 'light') : '') +
+        '</div>' +
+        outputs.map(outputRow).join('');
     if (n.via?.length) extra += '<h3>关联方向</h3>' + n.via.map(linkTo).join('');
     if (i !== R && (!n.frozen || removable(n)))
       extra +=
@@ -800,7 +1066,10 @@
         '</div>';
     if (n.kids.length)
       extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
-    if (hist.length) extra += '<h3>讨论与变更</h3>' + hist.map((e) => entry(e, i)).join('');
+    const log = hist.filter((e) => !e.thread || e.answer);
+    extra +=
+      '<h3>讨论与变更</h3>' +
+      (log.map((e) => entry(e, i)).join('') || '<p class="muted">还没有在这个节点进行讨论。</p>');
     if (n.frozen) {
       let t = n;
       while (t.parent && items.get(t.parent).frozen) t = items.get(t.parent);
@@ -808,11 +1077,12 @@
     } else
       actions =
         act('ask', icon('chat') + '追问', 'primary') +
-        act('add', icon('plus') + '加分支') +
+        act('add', '手动添加') +
         (n.kids.length ? act('enter', '聚焦') : '');
     if (view !== 'branch' && n.kids.length)
       actions += act('fold', closed.has(i) ? '展开' : '折叠', 'light');
     sheet('节点详情', extra, actions);
+    bindFiles(outputs);
   }
   function history() {
     sheet(
@@ -851,7 +1121,7 @@
       const logs = new Set(
         edits.done
           .filter((e) => e.question && (e.question + e.answer).toLowerCase().includes(query))
-          .map((e) => e.anchor),
+          .map(owner),
       );
       const result = [...items.values()].filter(
         (n) =>
@@ -990,11 +1260,12 @@
       $('preview').textContent =
         '识别出 ' + lines($('branches').value).length + ' 个方向，同级重名会跳过。';
     };
+    if (paste && !$('question').value) $('question').value = pendingQuestion(id);
     $(paste ? 'reply' : 'branches').focus();
   }
 
-  function localEvent(a) {
-    const n = items.get(a.anchor),
+  function localEvent(a, parentNode = null) {
+    const n = parentNode || items.get(a.anchor),
       id = n.id,
       recorded = new Date().toISOString();
     if (a.action === 'undo' || a.action === 'redo') {
@@ -1034,6 +1305,58 @@
         changes: [],
         settings: { mode: a.mode, background: a.background },
       };
+    if (a.action === 'attach')
+      return {
+        anchor: id,
+        stage: '添加产物',
+        summary: a.artifacts
+          .map((f) => f.name)
+          .join('、')
+          .slice(0, 140),
+        artifacts: a.artifacts,
+        changes: [],
+        recorded,
+      };
+    if (a.action === 'followup') {
+      const question = a.question.trim();
+      const stem = cut(
+        question
+          .replace(
+            /^(?:请问|请你|请|能不能|如何|可以|帮我|给我|想知道|能否|说说|介绍一下|再|一下)+/,
+            '',
+          )
+          .split(/[？?！!。；;\n]/)[0]
+          .trim() || question,
+        22,
+      );
+      let label = stem,
+        k = 2;
+      while (n.kids.some((child) => title(child).trim().toLowerCase() === label.toLowerCase()))
+        label = stem + ' · ' + k++;
+      const e = localEvent({
+        action: 'expand',
+        anchor: id,
+        branches: [{ label, reason: question }],
+      });
+      e.changes[0].source = '讨论记录';
+      if (a.branches?.length) {
+        const nested = localEvent(
+          { action: 'expand', anchor: e.changes[0].id, branches: a.branches },
+          { ...e.changes[0], kids: [] },
+        );
+        for (const item of nested.changes) item.source = '助手建议';
+        e.changes.push(...nested.changes);
+      }
+      return {
+        ...e,
+        stage: '分支追问',
+        summary: label,
+        question,
+        thread: e.changes[0].id,
+        ...(a.answer ? { answer: a.answer } : {}),
+        ...(a.artifacts?.length ? { artifacts: a.artifacts } : {}),
+      };
+    }
     if (a.action === 'expand') {
       const seen = new Set(n.kids.map((k) => title(k).trim().toLowerCase())),
         changes = [];
@@ -1067,6 +1390,7 @@
         anchor: id,
         changes,
         ...(a.answer ? { question: a.question, answer: a.answer } : {}),
+        ...(a.artifacts?.length ? { artifacts: a.artifacts } : {}),
       };
     }
     if (id.startsWith('#')) {
@@ -1101,7 +1425,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '4' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '5' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -1132,7 +1456,11 @@
   }
   function fail(e) {
     const msg =
-      e.message === 'Failed to fetch' ? '本地服务未连接，请重新打开导图。' : e.message || '未完成';
+      e.name === 'QuotaExceededError'
+        ? '浏览器存储空间不足，未写入。请导出备份或减少附件。'
+        : e.message === 'Failed to fetch'
+          ? '本地服务未连接，请重新打开导图。'
+          : e.message || '未完成';
     if (!$('sheet').hidden && $('err')) $('err').textContent = msg;
     else toast(msg);
   }
@@ -1186,7 +1514,17 @@
     const base = Number($('sheet').dataset.rev ?? doc.events.length);
     try {
       const result = await write(a, base);
-      if (a.action === 'expand') {
+      if (a.action === 'attach') {
+        details();
+        toast('已添加到当前节点');
+      } else if (a.action === 'followup') {
+        drafts.delete(a.anchor);
+        $('input').value = '';
+        if (a.answer) undoReply = null;
+        jump(result.changes.length > 1 ? result.thread : a.anchor);
+        select(result.thread);
+        toast('已生成「' + result.summary + '」', details, '查看节点');
+      } else if (a.action === 'expand') {
         if (a.answer) {
           drafts.delete(a.anchor);
           $('input').value = '';
@@ -1222,7 +1560,6 @@
   }
   async function ask() {
     if (busy || items.get(selected).frozen) return;
-    if (!live) return addPanel(true);
     const question = $('input').value.trim(),
       count = $('count').value,
       anchor = selected,
@@ -1230,6 +1567,10 @@
     if (!question) {
       $('input').focus();
       return toast('先写下想探索的问题');
+    }
+    if (!live) {
+      $('sheet').dataset.rev = base;
+      return submit({ action: 'followup', question, anchor });
     }
     if (!sessionStorage.getItem('tm-send')) {
       sheet(
@@ -1249,21 +1590,35 @@
     }, 1000);
     try {
       const r = await post({ action: 'ask', anchor, base, question, count });
-      undoReply = { anchor, question, answer: r.answer, branches: r.branches };
-      const event = await write({ ...undoReply, action: 'expand' }, base);
+      const single = count === 'followup' || (count === 'auto' && r.branches.length < 2);
+      undoReply = {
+        anchor,
+        question,
+        answer: r.answer,
+        title: r.title,
+        artifacts: r.artifacts,
+        branches: single && r.branches.length < 2 ? [] : r.branches,
+        action: single ? 'followup' : 'expand',
+      };
+      const event = await write(undoReply, base);
       undoReply = null;
       if (drafts.get(anchor) === question) drafts.delete(anchor);
       if (selected === anchor && $('sheet').hidden) {
-        if (event.changes.length) jump(anchor);
+        if (event.thread) {
+          jump(event.changes.length > 1 ? event.thread : anchor);
+          select(event.thread);
+          details();
+        } else if (event.changes.length) jump(anchor);
         else {
           draw(false);
           details();
         }
       } else draw(false);
-      toast('回答已保存 · 新增 ' + event.changes.length + ' 个方向', () => {
-        jump(anchor);
-        details();
-      });
+      if (!event.thread)
+        toast('回答已保存 · 新增 ' + event.changes.length + ' 个方向', () => {
+          jump(anchor);
+          details();
+        });
     } catch (e) {
       if (undoReply) toast('导图已更新，回答尚未写入。可在菜单中找回。', recover, '找回回答');
       else fail(e);
@@ -1349,37 +1704,237 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  const menuGroups = {
+    file: ['文件', 'folder'],
+    edit: ['编辑', 'edit'],
+    view: ['视图', 'layers'],
+    exportFiles: ['导出', 'save'],
+  };
+  function menuItems(group) {
+    const item = (op, key, label, hint = '', disabled = false) =>
+      '<button role="menuitem" tabindex="-1" data-act="' +
+      op +
+      '" ' +
+      (disabled ? 'disabled' : '') +
+      '>' +
+      icon(key) +
+      '<span>' +
+      label +
+      '</span>' +
+      (hint ? '<kbd>' + hint + '</kbd>' : '') +
+      '</button>';
+    const n = items.get(selected);
+    const rule = '<hr role="separator">';
+    const output = () =>
+      item('outline', 'outline', '当前大纲', 'Markdown') +
+      item('export', 'save', '完整备份', 'JSON');
+    switch (group) {
+      case 'file':
+        return (
+          item('new', 'plus', '新建导图') +
+          (!live
+            ? item('library', 'folder', '我的导图') +
+              rule +
+              item('import', 'folder', '导入导图', 'JSON')
+            : '') +
+          item('paste', 'chat', '导入回答', '', n.frozen) +
+          item('attach', 'clip', '添加文件或链接', '', n.frozen)
+        );
+      case 'edit':
+        return (
+          item('undo', 'undo', '撤销', 'Ctrl Z', !edits.undo) +
+          item('redo', 'redo', '重做', 'Ctrl ⇧ Z', !edits.redo) +
+          rule +
+          item('ask', 'chat', '追问并新建分支', '', n.frozen) +
+          item('add', 'fork', '手动添加分支', '', n.frozen) +
+          item('prompt', 'link', '复制分支提问', '', n.frozen) +
+          (real(n.id)
+            ? rule +
+              item('edit', 'edit', '编辑当前节点', '', n.frozen) +
+              item('remove', 'trash', '删除分支', 'Del', !removable(n))
+            : '')
+        );
+      case 'view':
+        return (
+          item('home', view === 'branch' ? 'check' : 'compass', '聚焦分支') +
+          item('wide', view === 'wide' ? 'check' : 'layers', '从中心向两侧') +
+          item('down', view === 'down' ? 'check' : 'fork', '从上向下') +
+          rule +
+          item('fit', 'fit', '适应画布', 'F') +
+          item('reset', 'route', '整理布局') +
+          item('find', 'search', '搜索方向', '/') +
+          item('history', 'history', '讨论历程')
+        );
+      case 'exportFiles':
+        return output();
+      case 'quick':
+        return (
+          item('details', 'chat', '当前节点') +
+          item('attach', 'clip', '添加文件或链接', '', n.frozen) +
+          item('paste', 'chat', '导入回答', '', n.frozen) +
+          rule +
+          output()
+        );
+      default:
+        return (
+          Object.entries(menuGroups)
+            .map(
+              ([k, [name, sym]]) =>
+                '<button data-group="' +
+                k +
+                '" role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false" aria-controls="subMenu">' +
+                icon(sym) +
+                '<span>' +
+                name +
+                '</span>' +
+                icon('right') +
+                '</button>',
+            )
+            .join('') +
+          rule +
+          item('configure', 'compass', '对话设置') +
+          item('help', 'chat', '使用帮助')
+        );
+    }
+  }
+  const popup = $('popup'),
+    mainMenu = $('mainMenu'),
+    subMenu = $('subMenu');
+  let mainTrigger, activeGroup;
+  function menuButtons(container) {
+    return [...container.querySelectorAll('button:not(:disabled)')];
+  }
+  function closeSubMenu(focus = false) {
+    const last = activeGroup;
+    if (last) last.setAttribute('aria-expanded', 'false');
+    popup.classList.remove('drill');
+    subMenu.hidden = true;
+    subMenu.replaceChildren();
+    activeGroup = null;
+    if (focus) last?.focus();
+  }
+  function submenu(button, focus = false) {
+    if (!button) return;
+    const group = button.dataset.group;
+    if (!group) return closeSubMenu();
+    if (button !== activeGroup) {
+      closeSubMenu();
+      activeGroup = button;
+      button.setAttribute('aria-expanded', 'true');
+      const narrow = innerWidth < 454,
+        name = menuGroups[group][0];
+      subMenu.innerHTML =
+        (narrow
+          ? '<button class="goBack" role="menuitem" tabindex="-1">' +
+            icon('back') +
+            name +
+            '</button><hr>'
+          : '') + menuItems(group);
+      subMenu.setAttribute('aria-label', name);
+      subMenu.hidden = false;
+      const top = button.getBoundingClientRect().top - 5;
+      popup.classList.toggle('drill', narrow);
+      subMenu.style.top = narrow
+        ? ''
+        : Math.max(6, Math.min(top, innerHeight - subMenu.offsetHeight - 8)) + 'px';
+      subMenu.scrollTop = 0;
+      if (narrow) subMenu.querySelector('.goBack').onclick = () => closeSubMenu(true);
+    }
+    if (focus)
+      menuButtons(subMenu)
+        .find((b) => !b.classList.contains('goBack'))
+        ?.focus();
+  }
   function menu(left) {
-    const pop = $('popup');
-    if (!pop.hidden) {
-      pop.hidden = true;
+    const trigger = $(left ? 'menu' : 'more');
+    if (!popup.hidden && trigger === mainTrigger) {
+      popup.hidden = true;
       return;
     }
-    pop.style.left = left ? '10px' : 'auto';
-    pop.style.right = left ? 'auto' : '10px';
-    pop.innerHTML =
-      act('new', icon('plus') + '新建导图', '') +
-      (!live ? act('library', icon('folder') + '我的导图', '') : '') +
-      act('configure', icon(profile().icon) + '对话方式与背景', '') +
-      act('prompt', icon('chat') + '复制分支提问', '') +
-      act('paste', icon('chat') + '导入回答', '') +
-      (undoReply ? act('recover', icon('history') + '找回未写入的回答', '') : '') +
-      act('down', icon('fork') + '从上向下发散', '') +
-      act('wide', icon('layers') + '从中心向两侧发散', '') +
-      act('reset', icon('fit') + '整理布局', '') +
-      act('outline', icon('outline') + '导出当前大纲 · Markdown', '') +
-      act('export', icon('save') + '备份全部历史 · JSON', '') +
-      (!live ? act('import', icon('folder') + '导入导图', '') : '') +
-      act('help', icon('compass') + '使用说明', '') +
-      '<small>Topic Map · v0.4  /  ' +
-      edits.done.length +
-      ' 次记录</small>';
-    pop.hidden = false;
+    hide();
+    closeSubMenu();
+    mainTrigger = trigger;
+    mainMenu.innerHTML =
+      (undoReply ? act('recover', icon('history') + '找回回答', '') + '<hr>' : '') +
+      menuItems(left ? 'root' : 'quick');
+    mainMenu.setAttribute('aria-label', left ? '导图菜单' : '常用操作');
+    popup.classList.toggle('right-menu', !left);
+    popup.hidden = false;
+    menuButtons(mainMenu)[0]?.focus({ preventScroll: true });
   }
+  for (const trigger of [$('menu'), $('more')]) {
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-controls', 'mainMenu');
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+  new MutationObserver(() => {
+    for (const trigger of [$('menu'), $('more')])
+      trigger.setAttribute('aria-expanded', String(!popup.hidden && trigger === mainTrigger));
+    if (popup.hidden) closeSubMenu();
+  }).observe(popup, { attributes: true, attributeFilter: ['hidden'] });
+  mainMenu.onpointerover = (e) => {
+    if (e.pointerType === 'mouse' && innerWidth >= 454) {
+      const b = e.target.closest('button');
+      if (b && !b.contains(e.relatedTarget)) submenu(b);
+    }
+  };
+  mainMenu.onclick = (e) => {
+    const b = e.target.closest('[data-group]');
+    if (b) submenu(b, true);
+  };
+  popup.onkeydown = (e) => {
+    const sub = e.target.closest('#subMenu'),
+      options = menuButtons(sub || mainMenu);
+    if (e.key === 'Tab') {
+      popup.hidden = true;
+      return;
+    }
+    if (
+      !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Escape'].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+      if (activeGroup) closeSubMenu(true);
+      else {
+        popup.hidden = true;
+        mainTrigger?.focus();
+      }
+    } else if (e.key === 'ArrowRight') {
+      if (!sub) submenu(e.target.closest('[data-group]'), true);
+    } else {
+      if (!sub) closeSubMenu();
+      const idx = options.indexOf(e.target.closest('button')),
+        count = options.length;
+      options[
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? count - 1
+            : (idx + (e.key === 'ArrowDown' ? 1 : -1) + count) % count
+      ]?.focus();
+    }
+  };
+  window.addEventListener('resize', () => {
+    popup.hidden = true;
+    resetComposer();
+  });
   function help() {
     sheet(
-      '使用说明',
-      `<h2>把对话展开成一张图</h2><p>从任意想法开始。左上角可切换对话方式，填写共同背景。比如旅行预算、故事风格、你的学习进度。各分支的问答分别保留。</p><p>点分组聚焦，点节点查看记录。全图可以切换双侧或自上而下排列。拖动画布、滚轮缩放。拖动卡片调整位置，布局仅保留在本次打开期间。</p><h3>一个回答，多个方向</h3><p>${live ? '输入问题后，选择智能分支或指定数量。若只想讨论已有方向，请选「只回答」。使用本机 Codex CLI，结果可能需要复核。' : '此页只在浏览器本地操作。通过「复制提问」把当前分支带到其他 AI，再导入回答，或手动加分支。要直接调用模型，请在本机启动服务。'}</p><h3>删错了，怎么恢复？</h3><p>选中方向，点「删除」或按 Delete。可以只移除这个节点，让下级接到上一级，也可以删除整支。确认前会显示涉及的方向数。</p><p>左下角的撤销、重做按钮在刷新后仍可用。Ctrl / ⌘ + Z 撤销，增加 Shift 重做。输入框内只处理文字。一次问答产生的多个方向会一起撤销，重做时不会再请求模型。撤销后保存新的编辑会清空重做列表。</p><h3>终止与重启</h3><p>选择理由后，子方向暂停延伸，所有依据保留。重启后恢复原状态。也可终止整个分组，子方向的原始判断会保留。</p><h3>数据保存</h3><p>分享当前思路可以导出 Markdown 大纲，只含当前标题与状态。JSON 备份包含已移除内容和所有编辑历史。</p><p>${live ? '修改会写入本项目的记录文件。带有随机路径的本机链接可以修改本图，请勿分享。' : '此页的修改保存在浏览器中，请导出 JSON 备份。点击顶部文件夹，在「我的导图」中切换不同话题。'}</p><a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>`,
+      '使用帮助',
+      '<h2>在节点上直接提问</h2><p>点卡片右上角的对话气泡，输入问题后按 Enter。Shift + Enter 换行，Esc 收起输入框。新节点会自动命名，之后可在详情中改名。</p>' +
+        (live
+          ? '<p>追问建分支会把问答保存在新节点。若有多个独立想法，它们会在下面并列展开。选择智能分支时，多个方向会直接在原节点下展开。只回答会把这一轮留在原节点。</p>'
+          : '<p>这个页面在浏览器里运行，先根据问题生成标题。选中新节点，点「复制提问」交给 AI，再用「导入回答」接回来。有多个方向时点「从列表提取方向」。</p>') +
+        '<h3>文件与链接</h3><p>节点只展示自己的问答与产物。在详情中可以下载文件、打开网页或手动添加附件。单次添加文件合计最多 4 MB。只显示路径的记录没有附带原文件。</p>' +
+        '<h3>菜单与画布</h3><p>点左上角打开菜单。文件管理导入与附件，编辑里可以手动批量添加分支，视图里可以切换布局。拖动空白平移，滚轮缩放，按 F 适应窗口。</p>' +
+        '<h3>撤销和终止</h3><p>按 Delete 或点删除，选择是否保留下级。Ctrl / ⌘ + Z 撤销，加 Shift 重做。终止会保留分支和理由，随时可以重启。</p>' +
+        '<h3>分享与备份</h3><p>Markdown 只含当前标题与状态。JSON 含附件与完整历史，包括已移除内容，请妥善保管。</p>' +
+        (live
+          ? '<p>提问会使用本机 Codex 额度。临时网址可修改本图，请勿公开。</p>'
+          : '<p>浏览器存储有容量限制。清除浏览数据前请导出 JSON。</p>') +
+        '<a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>',
     );
   }
   function setup(create) {
@@ -1432,8 +1987,11 @@
     if (node.frozen) throw Error('请先重启此方向');
     const path = [];
     for (let n = node; n && n.id !== R; n = items.get(n.parent)) path.unshift(n.label);
-    const recent = edits.done.filter((e) => e.anchor === selected && e.answer).slice(-3);
-    const question = $('input').value.trim() || '请围绕当前话题提出几个可以独立继续聊的方向。';
+    const recent = edits.done.filter((e) => owner(e) === selected && e.answer).slice(-3);
+    const question =
+      $('input').value.trim() ||
+      pendingQuestion(selected) ||
+      '请围绕当前话题提出几个可以独立继续聊的方向。';
     const body = [
       '主题 · ' + doc.title,
       '对话方式 · ' + profile().label + '。' + profile().guidance,
@@ -1608,19 +2166,38 @@
       case 'find':
         search();
         break;
+      case 'home':
+        jump(R);
+        break;
+      case 'history':
+        history();
+        break;
+      case 'fit':
+        fit();
+        break;
       case 'stop':
         stopPanel();
         break;
+      case 'attach':
+        attachPanel();
+        break;
+      case 'saveFiles': {
+        const current = $('fileList');
+        const outputs = await readFiles();
+        if (selected !== id || $('sheet').hidden || current !== $('fileList')) return;
+        await submit({ action: 'attach', anchor: id, artifacts: outputs });
+        break;
+      }
       case 'ask':
-        hide();
-        $('input').focus();
+        quickAsk(id);
         break;
       case 'add':
         addPanel();
         break;
       case 'confirm':
         sessionStorage.setItem('tm-send', '1');
-        hide();
+        $('sheet').hidden = true;
+        document.body.classList.remove('inspect');
         await ask();
         break;
       case 'end': {
@@ -1671,7 +2248,22 @@
           throw Error('一次最多 40 个方向，每个标题最多 160 字。');
         const parsed = new Map((answer ? suggestions(answer) : []).map((b) => [b.label, b]));
         const itemsToSave = branches.map((label) => parsed.get(label) || { label });
-        await submit({ action: 'expand', anchor: id, branches: itemsToSave, question, answer });
+        const recovered =
+          undoReply?.anchor === id && undoReply.question === question && undoReply.answer === answer
+            ? undoReply
+            : null;
+        const single =
+          recovered?.action === 'followup' ||
+          (answer && $('dock').classList.contains('asking') && !pendingQuestion(id));
+        await submit({
+          action: single ? 'followup' : 'expand',
+          anchor: id,
+          branches: itemsToSave,
+          question,
+          answer,
+          artifacts: recovered?.artifacts,
+          title: recovered?.title,
+        });
         break;
       }
       case 'new':
@@ -1752,7 +2344,7 @@
     try {
       const f = e.target.files[0];
       if (!f) return;
-      if (f.size > 5000000) throw Error('请选择小于 5 MB 的导图');
+      if (f.size > 32000000) throw Error('请选择小于 32 MB 的导图');
       changeDoc(JSON.parse(await f.text()));
     } catch {
       toast('无法导入，请检查是否为有效的导图备份');
@@ -1771,7 +2363,8 @@
   $('fit').onclick = fit;
   $('zoom').onclick = () => zoomBy(1 / camera.z);
   $('send').onclick = () => ask().catch(fail);
-  $('add').onclick = () => addPanel();
+  $('add').onclick = () => quickAsk(selected);
+  if (!live) $('provider').onclick = () => addPanel(true);
   $('input').oninput = (e) => {
     drafts.set(selected, e.target.value);
     e.target.style.height = 'auto';
@@ -1827,6 +2420,7 @@
   }
   stage.onpointerdown = (e) => {
     if (e.button !== 0 || e.target.closest('.quick')) return;
+    resetComposer();
     if (!$('sheet').hidden) hide();
     $('popup').hidden = true;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1923,6 +2517,11 @@
   new ResizeObserver(() => room()).observe($('dock'));
   status();
   draw();
+  const target = location.hash.match(/^#node=([a-z][a-z0-9-]{0,59})$/)?.[1];
+  if (target && items.has(target)) {
+    locate(target);
+    if ($('sheet').hidden) details();
+  }
   if (live) {
     poll();
     setInterval(poll, 1700);

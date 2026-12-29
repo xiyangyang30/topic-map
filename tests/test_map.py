@@ -1,13 +1,18 @@
+import base64
+import io
 import json
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from unittest.mock import patch
 
+import artifacts
 import core as c
 import engine
 
@@ -176,6 +181,77 @@ class GraphTests(unittest.TestCase):
             self.expand(2, "t", ["x"])
         c.commit("demo", 2, lambda _, ns: c.decision(ns, "#测试", "reopen"))
         self.assertEqual(len(c.materialize(self.expand(3, "t", ["x"]))), 2)
+
+    def test_followup_owner_and_attachments(self):
+        d = self.expand()
+        parent, other, *_ = list(c.materialize(d))
+        outputs = artifacts.generated([{"name": "清单.md", "content": "# 项目清单"}])
+        d = c.commit(
+            "demo",
+            1,
+            lambda _, ns: c.followup_event(
+                ns, parent, "如何录制第一期？", "拿出话筒。", "", outputs
+            ),
+        )
+        child = d["events"][-1]["thread"]
+        self.assertEqual(c.materialize(d)[child]["label"], "录制第一期")
+        self.assertEqual(
+            engine.context(d, child)["conversation"], [{"q": "如何录制第一期？", "a": "拿出话筒。"}]
+        )
+        self.assertFalse(engine.context(d, parent)["conversation"])
+        self.assertFalse(engine.context(d, other)["artifacts"])
+        self.assertEqual(engine.context(d, child)["artifacts"], [{"name": "清单.md"}])
+        self.assertNotIn(outputs[0]["data"], str(c.info(d)))
+        d = c.commit(
+            "demo",
+            2,
+            lambda _, ns: c.attach_event(
+                ns, child, [{"name": "参考", "url": "https://example.org"}]
+            ),
+        )
+        self.assertEqual(len(c.info(d)["artifacts"][child]), 2)
+        self.assertEqual(len(c.info(c.step("demo", 3, "undo"))["artifacts"][child]), 1)
+        self.assertNotIn(child, c.info(c.step("demo", 4, "undo"))["artifacts"])
+        d = c.step("demo", 5, "redo")
+        self.assertEqual(engine.context(d, child)["conversation"][0]["a"], "拿出话筒。")
+        d = c.commit("demo", 6, lambda _, ns: c.followup_event(ns, parent, "如何录制第一期？"))
+        self.assertTrue(c.materialize(d)[d["events"][-1]["thread"]]["label"].endswith(" · 2"))
+
+    def test_portable_files(self):
+        for ext, member in [("xlsx", "xl/worksheets/sheet1.xml"), ("docx", "word/document.xml")]:
+            out = artifacts.generated(
+                [{"name": "样例." + ext, "content": "清单\t标题\nA & B\t=2+2"}]
+            )[0]
+            with zipfile.ZipFile(io.BytesIO(base64.b64decode(out["data"]))) as z:
+                self.assertIsNone(z.testzip())
+                for name in z.namelist():
+                    ET.fromstring(z.read(name))
+                self.assertIn("A &amp; B", z.read(member).decode())
+                self.assertNotIn("<f>", z.read(member).decode())
+        for invalid in [
+            {"name": "x", "url": "javascript:alert(1)"},
+            {"name": "../a.py", "data": "YQ=="},
+            {"name": "x.py", "data": "!"},
+        ]:
+            with self.assertRaises(ValueError):
+                artifacts.validate([invalid])
+        with self.assertRaises(ValueError):
+            artifacts.from_workspace(c.ROOT, ["../other.py"])
+
+    def test_followup_with_parallel_ideas(self):
+        d = c.commit(
+            "demo",
+            0,
+            lambda _, ns: c.followup_event(
+                ns, "@", "接下来有哪些构思？", "一共五种。", branches=list("甲乙丙丁戊")
+            ),
+        )
+        thread = d["events"][0]["thread"]
+        self.assertEqual(engine.context(d, thread)["existing"], list("甲乙丙丁戊"))
+        self.assertEqual(engine.context(d, "@")["conversation"], [])
+        self.assertEqual(engine.context(d, list(c.materialize(d))[-1])["conversation"], [])
+        self.assertFalse(c.materialize(c.step("demo", 1, "undo")))
+        self.assertEqual(len(c.materialize(c.step("demo", 2, "redo"))), 6)
 
     def test_undo_redo_one_answer_and_revision(self):
         original = self.expand()

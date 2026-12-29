@@ -38,14 +38,14 @@
   <div id="selection"></div>
   <textarea id="input" rows="1" maxlength="5000" placeholder="围绕这个方向提问…" aria-label="节点提问"></textarea>
   <div class="row">
-    <button class="chip" id="add" title="手动添加多个分支"><i data-i="fork"></i>加分支</button>
+    <button class="chip" id="add" title="在此节点追问，自动生成子标题"><i data-i="chat"></i>追问</button>
     <button class="chip" id="promptCopy" data-act="prompt" title="预览并复制带当前分支背景的提问"><i data-i="chat"></i>复制提问</button>
-    <label class="picker"><select id="count" aria-label="分支数量"><option value="auto">智能分支</option><option value="0">只回答</option><option value="1">延伸 1 个</option><option value="3">发散 3 个</option><option value="5">发散 5 个</option></select><i data-i="down"></i></label>
-    <div class="grow"></div><label for="send" id="provider"></label>
+    <label class="picker"><select id="count" aria-label="回答方式"><option value="auto">智能分支</option><option value="followup">追问建分支</option><option value="0">只回答</option><option value="1">延伸 1 个</option><option value="3">发散 3 个</option><option value="5">发散 5 个</option></select><i data-i="down"></i></label>
+    <div class="grow"></div><button id="provider" type="button"></button>
     <button class="send" id="send" aria-label="发送问题"><i data-i="up"></i></button>
   </div>
 </section>
-<div id="popup" hidden></div>
+<div id="popup" hidden><div id="mainMenu" role="menu" aria-label="导图菜单"></div><div id="subMenu" role="menu" hidden></div></div>
 <aside id="sheet" hidden role="dialog" aria-label="节点操作"></aside>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>

@@ -29,6 +29,11 @@ const cli = (...args) =>
       console.error(e.message);
     });
     const click = (s) => p.locator(s).first().click();
+    async function batch() {
+      await click('#menu');
+      await click('[data-group="edit"]');
+      await click('#subMenu [data-act="add"]');
+    }
     const input = (s, v) => p.locator(s).first().fill(v);
     const screenshot = async (f) => {
       if (process.env.SNAP_DIR)
@@ -58,7 +63,7 @@ const cli = (...args) =>
     assert.equal(await p.locator('.node').count(), 6);
     await checkShortPanel('short');
     await click('[data-id="voices"]');
-    await click('#add');
+    await batch();
     await input('#branches', '1. 类别甲\n2. 类别乙\n3. 类别丙\n4. 类别丁\n5. 类别戊');
     await click('[data-act="append"]');
     await p.waitForSelector('#sheet[hidden]', { state: 'attached' });
@@ -147,7 +152,7 @@ const cli = (...args) =>
     await click('[data-act="configure-save"]');
     await p.waitForSelector('.mode-name:has-text("选择比较")');
     assert.equal(cli('show', liveMap.key).mode, 'decision');
-    await click('#add');
+    await batch();
     await input('#branches', '自助餐\n火锅');
     await click('[data-act="append"]');
     await p.waitForSelector('.node:has-text("火锅")');
@@ -269,7 +274,7 @@ const cli = (...args) =>
         !carry.includes('跟着节奏'),
     );
     await click('#sheet [data-act="hide"]');
-    await click('#send');
+    await click('#provider');
     await input('#reply', '这只是对刚才那个问题多补充一句。');
     await click('[data-act="parse"]');
     assert.equal(await p.locator('#branches').inputValue(), '');
@@ -322,6 +327,146 @@ const cli = (...args) =>
       } finally {
         cli('stop', 'legacy');
       }
+    }
+    const fresh = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    fresh.setDefaultTimeout(4500);
+    fresh.on('pageerror', (e) => errors.push(e.message));
+    const press = (s) => fresh.locator(s).first().click();
+    const photo = async (name) => {
+      if (process.env.SNAP_DIR)
+        await fresh.screenshot({ path: path.join(process.env.SNAP_DIR, name + '.png') });
+    };
+    const pageURL = pathToFileURL(path.resolve(__dirname, '../docs/index.html')).href;
+    await fresh.goto(pageURL);
+    for (const id of ['swap', 'parallel']) {
+      await fresh.locator('[data-id="' + id + '"]').click({ button: 'right' });
+      await fresh.waitForSelector('#sheet:not([hidden])');
+      assert.equal(await fresh.locator('#sheet .entry').count(), 0);
+      assert.ok(!(await fresh.locator('#sheet').innerText()).includes('有没有适合我们'));
+      if (id === 'swap') await photo('clean-child');
+      await fresh.keyboard.press('Escape');
+    }
+    await press('.node.root');
+    assert.ok((await fresh.locator('#sheet').innerText()).includes('有没有适合我们'));
+    await fresh.keyboard.press('Escape');
+    await press('#menu');
+    await fresh.locator('[data-group="view"]').hover();
+    await fresh.waitForSelector('#subMenu [data-act="wide"]');
+    await photo('menu');
+    assert.equal(await fresh.locator('#mainMenu button').count(), 6);
+    await fresh.keyboard.press('Escape');
+    await fresh.keyboard.press('Escape');
+    await press('#menu');
+    await fresh.keyboard.press('ArrowRight');
+    assert.ok(await fresh.locator('#subMenu [data-act="new"]').isVisible());
+    await fresh.keyboard.press('ArrowLeft');
+    await fresh.keyboard.press('Escape');
+    await fresh.setViewportSize({ width: 375, height: 720 });
+    await press('#menu');
+    await press('[data-group="edit"]');
+    await photo('phone-menu');
+    assert.ok(await fresh.locator('.goBack').isVisible());
+    await press('.goBack');
+    await fresh.keyboard.press('Escape');
+    await fresh.setViewportSize({ width: 1160, height: 800 });
+    await fresh.locator('[data-id="swap"]').hover();
+    await press('[data-id="swap"] .quick');
+    await fresh.waitForSelector('#dock.near');
+    assert.equal(
+      await fresh.locator('#input').evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await fresh.fill('#input', '如何设计第一期开场？');
+    await photo('quick');
+    await fresh.keyboard.press('Enter');
+    await fresh.waitForSelector('.node:has-text("设计第一期开场")');
+    await press('.node:has-text("设计第一期开场")');
+    await press('#sheet [data-act="paste"]');
+    assert.equal(await fresh.inputValue('#question'), '如何设计第一期开场？');
+    await fresh.fill(
+      '#reply',
+      '看[示例网站](https://example.org/ideas)，也可以读 ./demo/example.docx。',
+    );
+    await press('#sheet [data-act="append"]');
+    await press('#selection [data-act="details"]');
+    assert.equal(await fresh.locator('#sheet .entry').count(), 1);
+    assert.equal(
+      await fresh.locator('a.artifact').getAttribute('href'),
+      'https://example.org/ideas',
+    );
+    assert.ok((await fresh.locator('#sheet').innerText()).includes('仅记录路径'));
+    await press('#sheet [data-act="attach"]');
+    await fresh.locator('#fileList').setInputFiles([
+      { name: '笔记.md', mimeType: 'text/markdown', buffer: Buffer.from('# 只属于这一支') },
+      { name: '录音.py', mimeType: 'text/plain', buffer: Buffer.from('print(1)') },
+    ]);
+    await fresh.fill('#fileURL', 'https://example.com/guide');
+    await fresh.fill('#fileLabel', '制作指南');
+    await press('[data-act="saveFiles"]');
+    await fresh.waitForSelector('button.artifact:has-text("笔记.md")');
+    assert.equal(await fresh.locator('.artifact').count(), 5);
+    const [attachment] = await Promise.all([
+      fresh.waitForEvent('download'),
+      press('button.artifact:has-text("笔记.md")'),
+    ]);
+    assert.equal(fs.readFileSync(await attachment.path(), 'utf8'), '# 只属于这一支');
+    await fresh.reload();
+    await press('[data-id="swap"]');
+    await press('.node:has-text("设计第一期开场")');
+    assert.equal(await fresh.locator('.artifact').count(), 5);
+    await photo('attached');
+    await fresh.keyboard.press('Escape');
+    await press('#undo');
+    await press('#selection [data-act="details"]');
+    assert.equal(await fresh.locator('.artifact').count(), 2);
+    await fresh.keyboard.press('Escape');
+    await press('#redo');
+    await press('#more');
+    const [bkp] = await Promise.all([fresh.waitForEvent('download'), press('[data-act="export"]')]);
+    cli('import', 'output', '--input', await bkp.path());
+    const saved = cli('show', 'output');
+    assert.equal(saved.artifacts[saved.nodes.at(-1).id].length, 3);
+    const isolated = cli('demo', 'newtest');
+    try {
+      await fresh.route(isolated.url + 'write', async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.action !== 'ask') return route.continue();
+        assert.equal(body.count, 'followup');
+        assert.equal(body.anchor, 'parallel');
+        await route.fulfill({
+          json: {
+            answer: '从明信片开始。参考 https://example.org/outline 。',
+            branches: [],
+            title: '开场的明信片',
+            artifacts: [{ name: '明信片.md', data: Buffer.from('开场').toString('base64') }],
+          },
+        });
+      });
+      await fresh.goto(isolated.url);
+      await fresh.locator('[data-id="parallel"]').hover();
+      await press('[data-id="parallel"] .quick');
+      await fresh.fill('#input', '节目如何开场？');
+      await fresh.keyboard.press('Enter');
+      await press('#sheet [data-act="confirm"]');
+      await fresh.waitForSelector('#sheet h2:has-text("开场的明信片")');
+      assert.equal(await fresh.locator('#sheet .entry').count(), 1);
+      assert.equal(await fresh.locator('.artifact').count(), 2);
+      assert.ok(!(await fresh.locator('#sheet').innerText()).includes('交换人生一天'));
+      await photo('live-reply');
+      await fresh.keyboard.press('Escape');
+      await press('#undo');
+      await fresh.waitForSelector('.node:has-text("开场的明信片")', { state: 'detached' });
+      await press('#redo');
+      await fresh.waitForSelector('.node:has-text("开场的明信片")');
+      await fresh.locator('.node.root').click({ button: 'right' });
+      assert.equal(await fresh.locator('#sheet .entry').count(), 0);
+      assert.equal(await fresh.locator('.artifact').count(), 0);
+      console.log(
+        'PASS: node-local history, desktop and mobile flyouts, follow-up auto titles, file roundtrip, links, undo',
+      );
+    } finally {
+      cli('stop', 'newtest');
+      await fresh.close();
     }
     assert.deepEqual(errors, []);
     console.log(
