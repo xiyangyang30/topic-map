@@ -28,7 +28,11 @@
 </main>
 <nav id="crumbs"></nav>
 <div id="modeBar"><button id="focusMode" class="mode">分支</button><button id="allMode" class="mode">全图</button></div>
-<div id="tools"><button id="minus" aria-label="缩小" title="缩小"><i data-i="minus"></i></button><button id="zoom" title="还原为 100%">100%</button><button id="plus" aria-label="放大" title="放大"><i data-i="plus"></i></button><span></span><button id="fit" title="适应画布 (F)" aria-label="适应画布"><i data-i="fit"></i></button></div>
+<div id="tools" role="group" aria-label="编辑与视图">
+  <button id="undo" data-act="undo" aria-label="撤销" aria-keyshortcuts="Control+Z Meta+Z" disabled><i data-i="undo"></i></button>
+  <button id="redo" data-act="redo" aria-label="重做" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled><i data-i="redo"></i></button><span></span>
+  <button id="minus" aria-label="缩小" title="缩小"><i data-i="minus"></i></button><button id="zoom" title="还原为 100%">100%</button><button id="plus" aria-label="放大" title="放大"><i data-i="plus"></i></button><span></span><button id="fit" title="适应画布 (F)" aria-label="适应画布"><i data-i="fit"></i></button>
+</div>
 <div id="legend"></div>
 <section id="dock">
   <div id="selection"></div>

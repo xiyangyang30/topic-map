@@ -26,6 +26,8 @@ python -X utf8 $map show topic-key
 - 一次提出五种结局、五条路线或五个可独立探索的方向，一次写入五个同级分支。描述各自的特点和有用的下一步。解释、润色、总结或比较已有方案时可以只保存简短问答。不要将一次解释的五个步骤自动拆成五个方向。
 - 子问题用 parent 指向稳定 id，只延伸有关系的分支。已有节点沿用 id。重要新想法、判断和取舍及时写入，普通寒暄和重复说明跳过。并发冲突后重新读取，按最新版本合并。
 - 使用 expand_node 一次提交所有新方向，每项 label 必填，reason 为说明，next 可选。纯问答传空数组和简短的 question、answer。使用 update_node 记录进展。只有用户明确决定时才能选定或终止。用 decide_branch 记录终止理由和重启，终止期间不添加子方向。
+- 区分终止、删除、撤销。用户明确要求删除指定方向时用 remove_branch。keep_children 为 true 时将子方向移到上一级，为 false 时移除整支。想保留否定原因时用终止。用户要求回退或重做时，先核对 read_map 的 undo 或 redo 摘要，再用 edit_history 提交对应 action。一次回答连同全部新方向是一步。其他编辑已插入时，不要为删除单支而回退多轮。遇到版本冲突先核对新操作，不能自动重试撤销。
+- 用 read_map、read_branch 或 show 获取当前状态。原始 JSON 是完整操作历史，包含已经删除或撤销的内容。需要分享当前分支结构可在页面导出 Markdown 大纲。
 - 通用 state 取 待探索、优先考虑、进行中、暂缓、已完成、已选定、已排除。source 可取 用户判断、助手建议、讨论记录、个人体验、外部资料、查新证据、数据核对。创作中区分备选构思，决策中区分偏好、限制与未知信息，学习中分开可追问的概念，规划中按需拆成独立任务。
 - 研究选题沿用优先核查、待探究和已查明等状态。前两个状态需填写 next。保留证据边界，不能把未检出、提问、不显著或助手建议当成用户决定。仅使用已核验的链接。links 是标题与网址对的数组。
 
@@ -42,6 +44,8 @@ $OutputEncoding = [Text.UTF8Encoding]::new($false)
 ```
 
 可以使用 --input 指定 UTF-8 JSON。只有新图回顾之前的讨论时可用数组并加 --retro。CLI 终止用 `decide topic-key --node route --action stop --reason '具体理由' --base 1`，重启用 reopen。只更新模板用 render，不追加讨论事件。
+
+命令行可用 `remove topic-key --node route --keep-children --base 3`、`undo topic-key --base 4`、`redo topic-key --base 5`。使用实际编号与版本。去掉 --keep-children 会移除整支。撤销和重做都会递增 revision。
 
 ## 显示
 

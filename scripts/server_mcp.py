@@ -146,6 +146,18 @@ def decide_branch(
 
 
 @app.tool()
+def remove_branch(key: str, base: int, node_id: str, keep_children: bool) -> dict:
+    """Only on explicit request. Remove a node and promote its children if true, else remove its subtree. Undoable. History survives."""
+    return c.info(c.commit(key, base, lambda _, ns: c.removal(ns, node_id, keep_children)))
+
+
+@app.tool()
+def edit_history(key: str, base: int, action: Literal["undo", "redo"]) -> dict:
+    """Undo/redo one whole edit on explicit request. Check read_map's undo/redo summary first. Never silently retry a conflict."""
+    return c.info(c.step(key, base, action))
+
+
+@app.tool()
 def open_map(key: str) -> dict:
     """Return the private loopback URL of a live map for the host's panel or local browser. Do not publish the URL."""
     return {"url": local.panel(c.directory(key), key)["url"]}

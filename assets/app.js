@@ -32,6 +32,10 @@
     right: 'M9 5l7 7-7 7',
     external: 'M6 18 18 6M7 6h11v11',
     back: 'M20 12H4m7-7-7 7 7 7',
+    undo: 'M3 10h11a6 6 0 0 1 0 12h-3M9 4l-6 6 6 6',
+    redo: 'M21 10H10a6 6 0 0 0 0 12h3M15 4l6 6-6 6',
+    trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+    outline: 'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
     search: 'M20.5 20.5L16 16M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0',
     history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
     fork: 'M4 4v12a3 3 0 1 0 6 0 3 3 0 1 0-6 0M4 11c9 0 14 1 14-3M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -79,6 +83,7 @@
     edges,
     children,
     stats,
+    edits,
     closed = new Set(),
     drafts = new Map(),
     undoReply = null;
@@ -139,7 +144,80 @@
     }
     timer = setTimeout(() => (t.hidden = true), fn ? 9500 : 3600);
   }
-  function index(d) {
+  function timeline(d) {
+    const base = d.historyBase ?? {
+      start: d.events.length,
+      mode: modeOf(d),
+      background: d.background ?? '',
+    };
+    const { start } = base,
+      done = [],
+      pending = [];
+    if (
+      !Number.isInteger(start) ||
+      start < 0 ||
+      start > d.events.length ||
+      !Object.hasOwn(modes, base.mode) ||
+      typeof base.background !== 'string' ||
+      base.background.length > 2000
+    )
+      throw Error('历史起点无效');
+    for (const [pos, e] of d.events.entries()) {
+      if (!Array.isArray(e.changes)) throw Error('记录格式无效');
+      if (!Object.hasOwn(e, 'history')) {
+        done.push(e);
+        pending.length = 0;
+      } else if (pos < start || e.changes.length || e.remove || e.settings || e.groupDecision) {
+        throw Error('撤销记录无效');
+      } else if (e.history === 'undo' && done.length > start) pending.push(done.pop());
+      else if (e.history === 'redo' && pending.length) done.push(pending.pop());
+      else throw Error('无法还原这份历史记录');
+    }
+    const { mode, background } =
+      done
+        .slice(start)
+        .reverse()
+        .find((e) => e.settings)?.settings || base;
+    return {
+      done,
+      pending,
+      start,
+      mode,
+      background,
+      undo: done.length > start ? done.at(-1) : null,
+      redo: pending.at(-1),
+    };
+  }
+  const parentOf = (n) => n.parent ?? '#' + n.group;
+  function removalSet(nodes, { id, keepChildren }) {
+    if (!real(id) || !nodes.has(id) || typeof keepChildren !== 'boolean')
+      throw Error('请选择具体分支');
+    const p = parentOf(nodes.get(id)),
+      kids = new Map();
+    for (const n of nodes.values()) {
+      const k = parentOf(n);
+      if (!kids.has(k)) kids.set(k, []);
+      kids.get(k).push(n.id);
+    }
+    if (keepChildren) {
+      const label = (i) => nodes.get(i).label.trim().toLowerCase();
+      const siblings = new Set(
+        kids
+          .get(p)
+          .filter((i) => i !== id)
+          .map(label),
+      );
+      for (const child of kids.get(id) || []) {
+        if (siblings.has(label(child))) throw Error('移到上一级后有同名方向，请先改名');
+        siblings.add(label(child));
+      }
+      return new Set([id]);
+    }
+    const removed = new Set([id]);
+    for (const i of removed) for (const child of kids.get(i) || []) removed.add(child);
+    return removed;
+  }
+  function index(d, persist = false) {
     if (
       d.schema !== 1 ||
       !Array.isArray(d.events) ||
@@ -158,12 +236,34 @@
     const map = new Map([[R, { id: R, label: d.title }]]),
       kids = new Map([[R, []]]),
       counts = {};
-    const nodes = new Map();
-    for (const e of d.events)
+    const nodes = new Map(),
+      removed = new Set(),
+      next = timeline(d);
+    if (next.mode !== modeOf(d) || next.background !== (d.background ?? ''))
+      throw Error('历史和当前设置不一致');
+    for (const e of next.done) {
+      if (e.remove) {
+        const { id } = e.remove;
+        const ids = removalSet(nodes, e.remove),
+          p = parentOf(nodes.get(id));
+        for (const k of ids) {
+          nodes.delete(k);
+          removed.add(k);
+        }
+        for (const n of nodes.values()) {
+          if (parentOf(n) === id) {
+            n.parent = p;
+            if (p.startsWith('#')) n.group = p.slice(1);
+          }
+          if (n.via) n.via = n.via.filter((ref) => !ids.has(ref));
+        }
+        continue;
+      }
       for (const q of e.changes) {
-        if (!/^[a-z][a-z0-9-]{0,59}$/.test(q.id)) throw Error('节点编号无效');
+        if (!/^[a-z][a-z0-9-]{0,59}$/.test(q.id) || removed.has(q.id)) throw Error('节点编号无效');
         nodes.set(q.id, { ...nodes.get(q.id), ...q });
       }
+    }
     for (const n of nodes.values()) {
       if (typeof n.label !== 'string' || !Object.hasOwn(states, n.state))
         throw Error('节点标题或状态无效');
@@ -181,9 +281,10 @@
         if (!kids.has(k)) kids.set(k, []);
         kids.get(k).push(n.id);
       }
-    for (const e of d.events)
+    for (const e of next.done)
       if (e.groupDecision) {
         const g = map.get(e.anchor);
+        if (!g && e.anchor.startsWith('#')) continue;
         if (!g || !e.anchor.startsWith('#')) throw Error('分组不存在');
         const stopped = e.groupDecision.action === 'stop';
         g.state = stopped ? '已终止' : undefined;
@@ -204,13 +305,30 @@
     }
     visit(R, 0, 0, false);
     if (count !== map.size) throw Error('分支不能形成循环');
+    if (persist) localStorage.setItem(key, JSON.stringify(d));
+    edits = next;
+    for (const op of ['undo', 'redo']) {
+      const name = op === 'undo' ? '撤销' : '重做';
+      const target = edits[op];
+      $(op).disabled = !target;
+      $(op).title = target
+        ? name +
+          ' · ' +
+          cut(target.summary, 28) +
+          (op === 'undo' ? ' (Ctrl/⌘ Z)' : ' (Ctrl/⌘ Shift Z)')
+        : '没有可' + name + '的操作';
+    }
+    const nearest = (id) => {
+      while (!map.has(id)) id = items?.get(id)?.parent || R;
+      return id;
+    };
+    focus = nearest(focus);
+    selected = nearest(selected);
     doc = d;
     items = map;
     children = kids;
     stats = counts;
     document.title = d.title + ' · 对话导图';
-    if (!map.has(focus)) focus = R;
-    if (!map.has(selected)) selected = focus;
   }
   function storedMap(k) {
     if (!validKey(k)) throw Error('导图不在当前页面的列表里');
@@ -402,7 +520,13 @@
   }
   function room() {
     const top = 56,
-      bottom = $('dock').offsetHeight + (stage.clientWidth > 1039 ? 38 : 68);
+      bottom =
+        $('dock').offsetHeight +
+        (stage.clientWidth >= 1180 &&
+        innerHeight > 600 &&
+        !document.body.classList.contains('inspect')
+          ? 38
+          : 70);
     document.documentElement.style.setProperty('--bottom', $('dock').offsetHeight + 21 + 'px');
     return { w: stage.clientWidth, h: Math.max(105, stage.clientHeight - top - bottom), top };
   }
@@ -564,6 +688,9 @@
             : '<button class="light" data-act="details">上级已终止</button>'
           : `<button class="danger" data-act="stop">${icon('stop')}终止</button>`
         : '') +
+      (removable(n)
+        ? `<button class="light" data-act="remove" aria-label="删除分支" title="删除分支 (Delete)">${icon('trash')}删除</button>`
+        : '') +
       `<button class="light" data-act="details">详情</button>`;
     $('input').placeholder = n.frozen
       ? '已终止，重启后可继续探索'
@@ -605,6 +732,7 @@
     document.body.classList.remove('inspect');
   }
   function sheet(name, html, actions = '') {
+    $('toast').hidden = true;
     $('popup').hidden = true;
     const s = $('sheet');
     s.innerHTML =
@@ -624,6 +752,7 @@
       : '';
   }
   function linkTo(i) {
+    if (!items.has(i)) return '<small class="removed">已删除的方向</small>';
     return `<button class="link" data-go="${esc(i)}">${esc(title(i))} ${icon('right')}</button>`;
   }
   function row(n) {
@@ -643,7 +772,7 @@
   function details() {
     const n = items.get(selected),
       i = n.id;
-    const hist = doc.events
+    const hist = edits.done
       .filter((e) => e.anchor === i || e.changes.some((k) => k.id === i))
       .reverse();
     let extra = '',
@@ -662,11 +791,12 @@
     if (n.next && !n.frozen) extra += '<h3>下一步</h3><p>' + esc(n.next) + '</p>';
     if (n.links?.length) extra += '<h3>参考资料</h3>' + n.links.map(sourceLink).join('');
     if (n.via?.length) extra += '<h3>关联方向</h3>' + n.via.map(linkTo).join('');
-    if (i !== R && !n.frozen)
+    if (i !== R && (!n.frozen || removable(n)))
       extra +=
         '<div class="bar">' +
-        (real(i) ? act('edit', '编辑分支', 'light') : '') +
-        act('stop', '终止方向', 'danger') +
+        (real(i) && !n.frozen ? act('edit', '编辑分支', 'light') : '') +
+        (!n.frozen ? act('stop', '终止方向', 'light') : '') +
+        (removable(n) ? act('remove', icon('trash') + '删除分支', 'danger') : '') +
         '</div>';
     if (n.kids.length)
       extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
@@ -687,8 +817,18 @@
   function history() {
     sheet(
       '讨论历程',
-      `<small>共 ${doc.events.length} 次记录 · 最新在前</small>` +
-        doc.events
+      `<small>当前 ${edits.done.length} 次记录 · 最新在前</small>` +
+        `<div class="bar past"><button class="secondary" data-act="undo" ${!edits.undo ? 'disabled' : ''}>${icon('undo')}撤销</button><button class="secondary" data-act="redo" ${!edits.redo ? 'disabled' : ''}>${icon('redo')}重做</button></div>` +
+        (edits.undo
+          ? '<p class="muted">可撤销 · ' + esc(cut(edits.undo.summary, 34)) + '</p>'
+          : '') +
+        (edits.redo
+          ? '<p class="muted">可重做 · ' + esc(cut(edits.redo.summary, 34)) + '</p>'
+          : '') +
+        (!edits.undo && edits.start
+          ? '<p class="muted">已到历史起点。要移除原有方向，请选中分支后点「删除」。</p>'
+          : '') +
+        edits.done
           .slice()
           .reverse()
           .map((e) => entry(e))
@@ -709,7 +849,7 @@
       const query = $('query').value.trim().toLowerCase(),
         state = $('filter').value;
       const logs = new Set(
-        doc.events
+        edits.done
           .filter((e) => e.question && (e.question + e.answer).toLowerCase().includes(query))
           .map((e) => e.anchor),
       );
@@ -727,6 +867,47 @@
     $('query').oninput = match;
     match();
     $('query').focus();
+  }
+  function removable(n) {
+    return real(n.id) && !items.get(n.parent)?.frozen;
+  }
+  function removePanel() {
+    const n = items.get(selected);
+    if (!removable(n)) throw Error('请选择可删除的分支');
+    const all = removalSet(items, { id: n.id, keepChildren: false }).size;
+    sheet(
+      '删除分支',
+      '<h2>' +
+        esc(n.label) +
+        '</h2>' +
+        (n.kids.length
+          ? '<p class="muted">这个分支下还有 ' +
+            (all - 1) +
+            ' 个方向。</p>' +
+            '<label class="remove-option"><input type="radio" name="scope" value="single" checked><span>仅删除当前节点<small>将 ' +
+            n.kids.length +
+            ' 个直属方向移到「' +
+            esc(cut(title(n.parent), 20)) +
+            '」下。</small></span></label>' +
+            '<label class="remove-option"><input type="radio" name="scope" value="tree"><span>删除整条分支<small>包括下级，共移除 ' +
+            all +
+            ' 个方向。</small></span></label>'
+          : '<p>将从画布移除这个方向，其他分支保持不变。</p>') +
+        '<p class="muted">删除后可以撤销。原始问答仍保存在讨论历程和 JSON 备份中。</p>',
+      act('hide', '取消') + act('confirm-remove', '确认删除', 'primary red'),
+    );
+    const choice = $('sheet').querySelector('[value="single"]');
+    if (choice) {
+      const update = () =>
+        ($('sheet').querySelector('[data-act="confirm-remove"]').textContent = choice.checked
+          ? '删除 1 个节点'
+          : '删除 ' + all + ' 个节点');
+      $('sheet')
+        .querySelectorAll('[name="scope"]')
+        .forEach((el) => (el.onchange = update));
+      update();
+    }
+    $('sheet').querySelector('.actions [data-act="hide"]').focus({ preventScroll: true });
   }
   function stopPanel() {
     sheet(
@@ -816,6 +997,34 @@
     const n = items.get(a.anchor),
       id = n.id,
       recorded = new Date().toISOString();
+    if (a.action === 'undo' || a.action === 'redo') {
+      const target = edits[a.action],
+        stage = a.action === 'undo' ? '撤销' : '重做';
+      if (!target) throw Error('没有可' + stage + '的操作');
+      return {
+        recorded,
+        stage,
+        summary: stage + ' · ' + target.summary,
+        history: a.action,
+        changes: [],
+      };
+    }
+    if (a.action === 'remove') {
+      if (!removable(n)) throw Error('请选择可删除的分支');
+      const remove = { id, keepChildren: a.keepChildren };
+      const count = removalSet(items, remove).size;
+      return {
+        recorded,
+        stage: a.keepChildren ? '删除节点' : '删除分支',
+        summary:
+          '删除「' +
+          n.label +
+          '」' +
+          (a.keepChildren ? '，下级移到上一级' : count > 1 ? '等 ' + count + ' 个方向' : ''),
+        remove,
+        changes: [],
+      };
+    }
     if (n.frozen && a.action !== 'reopen') throw Error('请先重启此方向');
     if (a.action === 'configure')
       return {
@@ -892,7 +1101,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '3' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '4' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -908,10 +1117,16 @@
       if (last && JSON.stringify(doc) !== JSON.stringify(JSON.parse(last)))
         throw Error('另一窗口已修改，请刷新后重试。');
       const event = localEvent(a);
-      updated = { ...doc, ...event.settings, events: [...doc.events, event] };
-      localStorage.setItem(key, JSON.stringify(updated));
+      const historyBase = doc.historyBase ?? {
+        start: doc.events.length,
+        mode: modeOf(doc),
+        background: doc.background ?? '',
+      };
+      updated = { ...doc, historyBase, events: [...doc.events, event] };
+      const { mode, background } = timeline(updated);
+      Object.assign(updated, { mode, background });
     }
-    if (updated.events.length >= doc.events.length) index(updated);
+    if (updated.events.length >= doc.events.length) index(updated, !live);
     tag = '';
     return updated.events.at(-1);
   }
@@ -922,6 +1137,49 @@
     else toast(msg);
   }
   let writing = false;
+  function undoToast(msg) {
+    const rev = doc.events.length,
+      original = doc;
+    toast(
+      msg,
+      () => {
+        if (original !== doc || rev !== doc.events.length)
+          return toast('导图已有更新，请在讨论历程中核对');
+        action('undo').catch(fail);
+      },
+      '撤销',
+    );
+  }
+  async function historyStep(op) {
+    if (writing || busy) throw Error('请先等待当前操作完成');
+    if (
+      !$('sheet').hidden &&
+      $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
+    ) {
+      toast('请先完成或取消面板中的操作');
+      return;
+    }
+    const target = edits[op];
+    if (!target) return;
+    const base = $('sheet').hidden ? doc.events.length : Number($('sheet').dataset.rev);
+    writing = true;
+    try {
+      const e = await write({ action: op, anchor: R }, base);
+      hide();
+      const id = target.remove?.id ?? target.anchor ?? target.changes[0]?.id;
+      if (id && items.has(id)) {
+        const parent = items.get(id).parent ?? R;
+        if (view === 'branch') focus = target.anchor === id && !target.remove ? id : parent;
+        select(id);
+        for (let p = parent; p; p = items.get(p)?.parent) closed.delete(p);
+      }
+      draw();
+      if (op === 'redo') undoToast(cut(e.summary, 30));
+      else toast(cut(e.summary, 30));
+    } finally {
+      writing = false;
+    }
+  }
   async function submit(a) {
     if (writing) return;
     writing = true;
@@ -935,10 +1193,15 @@
           undoReply = null;
         }
         jump(a.anchor);
-        toast(
-          '已添加 ' + result.changes.length + ' 个分支' + (a.answer ? '，问答已保存' : ''),
-          a.answer ? details : null,
-        );
+        const message = '已添加 ' + result.changes.length + ' 个分支';
+        if (a.answer) toast((result.changes.length ? message + '，' : '') + '问答已保存', details);
+        else undoToast(message);
+      } else if (a.action === 'remove') {
+        hide();
+        if (view === 'branch') focus = selected;
+        closed.delete(selected);
+        draw();
+        undoToast(cut(result.summary, 28));
       } else {
         hide();
         draw(false);
@@ -1013,6 +1276,16 @@
   function recover() {
     if (!undoReply) return;
     const r = undoReply;
+    if (!items.has(r.anchor) || items.get(r.anchor).frozen) {
+      sheet(
+        '找回未写入的回答',
+        '<p>原方向已移除或暂停。可以复制回答，或先恢复原方向。</p><textarea id="carry" rows="12" readonly>' +
+          esc(r.question + '\n\n' + r.answer) +
+          '</textarea>',
+        act('copy', '复制到剪贴板', 'primary'),
+      );
+      return;
+    }
     jump(r.anchor);
     addPanel(true);
     $('question').value = r.question;
@@ -1033,7 +1306,9 @@
       tag = r.headers.get('ETag');
       if (d.events.length > doc.events.length) {
         const e = d.events.at(-1);
+        const oldSelection = selected;
         index(d);
+        if (oldSelection !== selected) hide();
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
           focus = e.anchor;
         draw();
@@ -1044,10 +1319,25 @@
       sync('连接中断', false);
     }
   }
-  function exportData() {
+  function outline() {
+    const lines = [];
+    const literal = (s) => s.replace(/[\r\n\t]+/g, ' ').replace(/[!#*+\-.[\]<>_~&`\\|]/g, '\\$&');
+    function visit(id, depth) {
+      const n = items.get(id);
+      const prefix = depth ? '  '.repeat(depth - 1) + '- ' : '# ';
+      lines.push(prefix + literal(n.label) + (n.state ? ' · ' + n.state : ''));
+      if (!depth) lines.push('');
+      for (const child of n.kids) visit(child, depth + 1);
+    }
+    visit(R, 0);
+    return lines.join('\n') + '\n';
+  }
+  function exportData(md = false) {
     const a = document.createElement('a'),
       url = URL.createObjectURL(
-        new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }),
+        new Blob([md ? outline() : JSON.stringify(doc, null, 2)], {
+          type: md ? 'text/markdown;charset=utf-8' : 'application/json',
+        }),
       );
     a.href = url;
     a.download =
@@ -1055,7 +1345,7 @@
       doc.title.replace(/[^\p{L}\p{N}-]+/gu, '-').slice(0, 40) +
       '-' +
       new Date().toISOString().slice(0, 10) +
-      '.json';
+      (md ? '.md' : '.json');
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
@@ -1077,18 +1367,19 @@
       act('down', icon('fork') + '从上向下发散', '') +
       act('wide', icon('layers') + '从中心向两侧发散', '') +
       act('reset', icon('fit') + '整理布局', '') +
-      act('export', icon('save') + '导出 JSON', '') +
+      act('outline', icon('outline') + '导出当前大纲 · Markdown', '') +
+      act('export', icon('save') + '备份全部历史 · JSON', '') +
       (!live ? act('import', icon('folder') + '导入导图', '') : '') +
       act('help', icon('compass') + '使用说明', '') +
-      '<small>Topic Map · v0.3  /  ' +
-      doc.events.length +
+      '<small>Topic Map · v0.4  /  ' +
+      edits.done.length +
       ' 次记录</small>';
     pop.hidden = false;
   }
   function help() {
     sheet(
       '使用说明',
-      `<h2>把对话展开成一张图</h2><p>从任意想法开始。左上角可切换对话方式，填写共同背景。比如旅行预算、故事风格、你的学习进度。各分支的问答分别保留。</p><p>点分组聚焦，点节点查看记录。全图可以切换双侧或自上而下排列。拖动画布、滚轮缩放。拖动卡片调整位置，布局仅保留在本次打开期间。</p><h3>一个回答，多个方向</h3><p>${live ? '输入问题后，选择智能分支或指定数量。若只想讨论已有方向，请选「只回答」。使用本机 Codex CLI，结果可能需要复核。' : '此页只在浏览器本地操作。通过「复制提问」把当前分支带到其他 AI，再导入回答，或手动加分支。要直接调用模型，请在本机启动服务。'}</p><h3>终止与重启</h3><p>选择理由后，子方向暂停延伸，所有依据保留。重启后恢复原状态。也可终止整个分组，子方向的原始判断会保留。</p><h3>数据保存</h3><p>${live ? '修改会写入本项目的记录文件。带有随机路径的本机链接可以修改本图，请勿分享。' : '此页的修改保存在浏览器中，请导出 JSON 备份。点击顶部文件夹，在「我的导图」中切换不同话题。'}</p><a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>`,
+      `<h2>把对话展开成一张图</h2><p>从任意想法开始。左上角可切换对话方式，填写共同背景。比如旅行预算、故事风格、你的学习进度。各分支的问答分别保留。</p><p>点分组聚焦，点节点查看记录。全图可以切换双侧或自上而下排列。拖动画布、滚轮缩放。拖动卡片调整位置，布局仅保留在本次打开期间。</p><h3>一个回答，多个方向</h3><p>${live ? '输入问题后，选择智能分支或指定数量。若只想讨论已有方向，请选「只回答」。使用本机 Codex CLI，结果可能需要复核。' : '此页只在浏览器本地操作。通过「复制提问」把当前分支带到其他 AI，再导入回答，或手动加分支。要直接调用模型，请在本机启动服务。'}</p><h3>删错了，怎么恢复？</h3><p>选中方向，点「删除」或按 Delete。可以只移除这个节点，让下级接到上一级，也可以删除整支。确认前会显示涉及的方向数。</p><p>左下角的撤销、重做按钮在刷新后仍可用。Ctrl / ⌘ + Z 撤销，增加 Shift 重做。输入框内只处理文字。一次问答产生的多个方向会一起撤销，重做时不会再请求模型。撤销后保存新的编辑会清空重做列表。</p><h3>终止与重启</h3><p>选择理由后，子方向暂停延伸，所有依据保留。重启后恢复原状态。也可终止整个分组，子方向的原始判断会保留。</p><h3>数据保存</h3><p>分享当前思路可以导出 Markdown 大纲，只含当前标题与状态。JSON 备份包含已移除内容和所有编辑历史。</p><p>${live ? '修改会写入本项目的记录文件。带有随机路径的本机链接可以修改本图，请勿分享。' : '此页的修改保存在浏览器中，请导出 JSON 备份。点击顶部文件夹，在「我的导图」中切换不同话题。'}</p><a href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noreferrer">安装指南与 MCP 配置 ↗</a>`,
     );
   }
   function setup(create) {
@@ -1141,7 +1432,7 @@
     if (node.frozen) throw Error('请先重启此方向');
     const path = [];
     for (let n = node; n && n.id !== R; n = items.get(n.parent)) path.unshift(n.label);
-    const recent = doc.events.filter((e) => e.anchor === selected && e.answer).slice(-3);
+    const recent = edits.done.filter((e) => e.anchor === selected && e.answer).slice(-3);
     const question = $('input').value.trim() || '请围绕当前话题提出几个可以独立继续聊的方向。';
     const body = [
       '主题 · ' + doc.title,
@@ -1178,7 +1469,7 @@
         rows.push({
           k,
           title: d.title,
-          description: m.label + ' · ' + d.events.length + ' 次记录',
+          description: m.label + ' · ' + timeline(d).done.length + ' 次记录',
           modified: d.events.at(-1)?.recorded || '',
         });
       } catch {
@@ -1274,6 +1565,23 @@
     $('popup').hidden = true;
     const id = selected;
     switch (a) {
+      case 'undo':
+      case 'redo':
+        await historyStep(a);
+        break;
+      case 'remove':
+        removePanel();
+        break;
+      case 'confirm-remove':
+        await submit({
+          action: 'remove',
+          anchor: id,
+          keepChildren: !!$('sheet').querySelector('[name=scope][value=single]:checked'),
+        });
+        break;
+      case 'outline':
+        exportData(true);
+        break;
       case 'hide':
         hide();
         break;
@@ -1477,11 +1785,33 @@
     }
   };
   document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.defaultPrevented) return;
     if (e.key === 'Escape') {
       hide();
       return;
     }
-    if (e.target.matches('input,textarea,select')) return;
+    if (e.target.matches('input,textarea,select') || e.target.isContentEditable) return;
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
+      e.preventDefault();
+      if (!e.repeat) action(key === 'y' || e.shiftKey ? 'redo' : 'undo').catch(fail);
+      return;
+    }
+    if (
+      e.key === 'Delete' &&
+      !e.repeat &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      ($('sheet').hidden || $('sheet').querySelector('[data-act="remove"]'))
+    ) {
+      const id = e.target.closest('.node')?.dataset.id ?? selected;
+      if (!items.has(id) || !removable(items.get(id))) return;
+      e.preventDefault();
+      select(id);
+      removePanel();
+      return;
+    }
     if (e.key === 'f' && !e.ctrlKey && !e.metaKey) fit();
     if (e.key === '/') {
       e.preventDefault();

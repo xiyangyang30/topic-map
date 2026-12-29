@@ -125,6 +125,62 @@ def settings(d):
     return {"mode": mode, "background": background}
 
 
+def baseline(d):
+    # v0.2/v0.3 didn't record the initial settings. Keep their existing history intact.
+    return {"start": len(d["events"]), **settings(d)}
+
+
+def timeline(d):
+    """Replay the two edit stacks. The physical log length remains the conflict token."""
+    base = d.get("historyBase") or baseline(d)
+    start = base.get("start")
+    require(type(start) is int and 0 <= start <= len(d["events"]), "历史起点无效")
+    done, pending = [], []
+    for pos, event in enumerate(d["events"]):
+        require(isinstance(event, dict), "记录格式错误")
+        if "history" not in event:
+            done.append(event)
+            pending.clear()
+            continue
+        action = event["history"]
+        require(
+            pos >= start
+            and action in ("undo", "redo")
+            and set(event) == {"history", "stage", "summary", "recorded", "changes"}
+            and event["changes"] == []
+            and all(nonempty(event[k]) for k in ("stage", "summary", "recorded")),
+            "撤销记录无效",
+        )
+        if action == "undo":
+            require(len(done) > start, "没有可撤销的操作")
+            pending.append(done.pop())
+        else:
+            require(pending, "没有可重做的操作")
+            done.append(pending.pop())
+    current = next((e["settings"] for e in reversed(done[start:]) if "settings" in e), base)
+    return done, pending, start, settings(current)
+
+
+def step(key, base, action):
+    def build(d, nodes):
+        require(action in ("undo", "redo"), "请选择撤销或重做")
+        done, pending, start, _ = timeline(d)
+        if action == "undo":
+            require(len(done) > start, "没有可撤销的操作")
+            target, stage = done[-1], "撤销"
+        else:
+            require(pending, "没有可重做的操作")
+            target, stage = pending[-1], "重做"
+        return {
+            "history": action,
+            "stage": stage,
+            "summary": stage + " · " + target["summary"],
+            "changes": [],
+        }
+
+    return commit(key, base, build)
+
+
 def configure(key, base, mode, background):
     def build(d, nodes):
         new = settings({"mode": mode, "background": background})
@@ -178,6 +234,71 @@ def validate_graph(nodes):
         require(all(x in nodes and x != i for x in n["via"]), "关联方向不存在 " + i)
 
 
+def removed_ids(nodes, node_id, keep_children):
+    require(node_id in nodes, "只能删除具体分支")
+    require(type(keep_children) is bool, "请指定是否保留下级")
+    p = parent(nodes[node_id])
+    require_open(nodes, p)
+    kids = {}
+    for i, n in nodes.items():
+        kids.setdefault(parent(n), []).append(i)
+    if keep_children:
+        siblings = [i for i in kids[p] if i != node_id]
+        labels = {nodes[i]["label"].strip().casefold() for i in siblings}
+        for i in kids.get(node_id, []):
+            name = nodes[i]["label"].strip().casefold()
+            require(name not in labels, "移到上一级后有同名方向，请先改名")
+            labels.add(name)
+        return {node_id}
+    stack, removed = [node_id], set()
+    while stack:
+        i = stack.pop()
+        removed.add(i)
+        stack.extend(kids.get(i, []))
+    return removed
+
+
+def removal(nodes, node_id, keep_children=False):
+    removed = removed_ids(nodes, node_id, keep_children)
+    return {
+        "stage": "删除节点" if keep_children else "删除分支",
+        "summary": f"删除「{nodes[node_id]['label']}」"
+        + (
+            "，下级移到上一级"
+            if keep_children
+            else f"等 {len(removed)} 个方向"
+            if len(removed) > 1
+            else ""
+        ),
+        "remove": {"id": node_id, "keepChildren": keep_children},
+        "changes": [],
+    }
+
+
+def apply_removal(nodes, event):
+    op = event["remove"]
+    require(
+        set(event) == {"stage", "summary", "changes", "recorded", "remove"}
+        and event["changes"] == []
+        and isinstance(op, dict)
+        and set(op) == {"id", "keepChildren"},
+        "删除记录无效",
+    )
+    i = op["id"]
+    removed = removed_ids(nodes, i, op["keepChildren"])
+    p = parent(nodes[i])
+    for k in removed:
+        del nodes[k]
+    for n in nodes.values():
+        if parent(n) == i:
+            n["parent"] = p
+            if p.startswith("#"):
+                n["group"] = p[1:]
+        n["via"] = [ref for ref in n["via"] if ref not in removed]
+    validate_graph(nodes)
+    return removed
+
+
 def materialize(d):
     require(
         d.get("schema") == 1
@@ -186,8 +307,11 @@ def materialize(d):
         and isinstance(d.get("events"), list),
         "请核查主题名称和记录格式",
     )
-    current = Nodes(settings(d)["mode"])
-    for event in d["events"]:
+    done, _, _, active_settings = timeline(d)
+    require(settings(d) == active_settings, "历史和当前设置不一致")
+    current = Nodes(active_settings["mode"])
+    removed = set()
+    for event in done:
         require(
             set(event)
             <= {
@@ -201,10 +325,14 @@ def materialize(d):
                 "answer",
                 "groupDecision",
                 "settings",
+                "remove",
             }
             and all(nonempty(event.get(k)) for k in ("stage", "summary", "recorded")),
             "记录缺少标题或摘要",
         )
+        if "remove" in event:
+            removed.update(apply_removal(current, event))
+            continue
         if "settings" in event:
             require(
                 event["changes"] == []
@@ -253,6 +381,7 @@ def materialize(d):
                 set(x) <= FIELDS and re.fullmatch(ID, i) and i not in seen,
                 "节点代号重复或出现未知字段 " + i,
             )
+            require(i not in removed, "不能重复使用已删除的节点代号")
             seen.add(i)
             old = current.get(i)
             node = {"links": [], "next": "", "via": [], **(old or {}), **x}
@@ -337,10 +466,13 @@ def view(d, mode="offline"):
 
 def info(d):
     nodes = materialize(d)
+    done, pending, start, _ = timeline(d)
     return {
         "title": d["title"],
         **settings(d),
         "revision": len(d["events"]),
+        "undo": done[-1]["summary"] if len(done) > start else None,
+        "redo": pending[-1]["summary"] if pending else None,
         "latest": d["events"][-1]["summary"] if d["events"] else "",
         "closed_groups": nodes.closed_groups,
         "nodes": [dict(n, parent=parent(n)) for n in nodes.values()],
@@ -418,13 +550,15 @@ def commit(
             (history or create_only) and (len(history) <= 1 or not d["events"]),
             "只允许在新建时批量回溯",
         )
+        if history and not retro and not create_only and "historyBase" not in d:
+            d["historyBase"] = baseline(d)
         for e in history:
-            if "settings" in e:
-                d.update(settings(e["settings"]))
             e["recorded"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
             if retro:
                 e["retrospective"] = True
             d["events"].append(e)
+        if history:
+            d.update(timeline(d)[3])
         return save(loc, d)
 
 

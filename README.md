@@ -2,9 +2,11 @@
 
 [在线试用](https://xiyangyang30.github.io/topic-map/) · [下载源码包](https://github.com/xiyangyang30/topic-map/archive/refs/heads/main.zip) · [接入 MCP](#接入-mcp)
 
-把发散对话里的想法展开成可以继续聊的分支。比如和朋友构思一档播客，一次回答提到五种形式，就生出五个方向。选中「城市声音地图」，可以单独聊第一期。只想润色开场白时，问答可以留在原节点。
+把发散对话里的想法展开成可以继续聊的分支。一次回答提出五种播客形式，就分出五条路。点进「城市声音地图」可以继续构思录音地点，想润色开场白时也可以只保留问答。
 
-![五条探索方向的演示图](docs/preview.png)
+[![操作演示。选中城市声音地图，导入回答并拆成三个分支，删除其中一个，再撤销并回到全图](docs/demo.gif)](https://xiyangyang30.github.io/topic-map/)
+
+**19 秒看完一次探索**　选择方向 → 提问并导入回答 → 拆成三个分支 → 删除一个 → 撤销 → 回看全图。也可以[查看静态截图](docs/preview.png)。
 
 ## 先试一下
 
@@ -13,6 +15,24 @@
 1. 点「新建」，写下自己的话题。使用默认的「自由探索」即可开始，也可直接点一种方式下的示例，得到一张独立的新图。
 2. 选中一个方向，写下问题。点击「复制提问」检查即将复制的内容，再放入任意 AI 对话。回到图中点「导入回答」，可从编号、项目符号或 Markdown 标题提取方向，核对后保存。只保存问答时，把方向列表留空。
 3. 点击顶部文件夹切换已保存的图。新建和导入都会打开新的副本。浏览器副本只在当前设备、浏览器和页面路径中保存，换设备或清除浏览数据前请导出 JSON。
+
+## 改变主意时
+
+| 你想做什么 | 怎么操作 |
+|---|---|
+| 刚才新增的一批方向都不想要 | 点左下角的撤销。一次问答及其全部新分支算一步 |
+| 聊了几轮以后，只想删掉其中一支 | 点进该方向，选择「删除」。也可以右键节点，在详情里点「删除分支」。确认前会显示影响范围 |
+| 想删掉中间的一层，留下后面的想法 | 选「仅删除当前节点」，下级会自动接回上一级。遇到同名方向会先提示改名 |
+| 想保留被否定的路线和理由 | 选「终止」，填写理由。节点仍留在画布上，可以随时重启 |
+| 误删了，或者又想把刚才的结果拿回来 | 点提示里的「撤销」，或用左下角的撤销、重做按钮。重做使用已保存的回答，不再调用模型 |
+
+画布快捷键为 **Ctrl / ⌘ + Z** 撤销，**Ctrl / ⌘ + Shift + Z** 或 **Ctrl + Y** 重做，**Delete** 打开删除确认，**Esc** 取消。编辑文字时沿用输入框自己的快捷键。
+
+每张图独立记录编辑历史。刷新页面、关掉再打开或导入完整备份后仍可撤销和重做。撤销后提交新的内容会清空重做列表。缩放、拖动画布和切换视图不占用撤销步骤。多人或多个助手共用一张图时，撤销针对这张图的最近一次编辑，可先在「讨论历程」查看摘要。
+
+**分享和备份**　从右上角菜单导出 Markdown 大纲，只含当前的标题、层级和状态。JSON 备份保留完整历史，包括撤销和删除过的内容。删除分支不会擦除原始问答。请先检查再分享。
+
+升级前的记录和示例是历史起点。可以单独删除原有分支，撤销和重做从 v0.4 的新编辑开始。请用新版打开含这些操作的备份。
 
 ## 选择适合这次对话的方式
 
@@ -35,6 +55,7 @@
 |---|---|---|
 | 无限平移、缩放、聚焦分支、展开全图 | 支持 | 支持 |
 | 新增、整批提取、终止、重启、历史与 JSON 导出 | 支持 | 支持 |
+| 撤销、重做、单节点或整支删除、Markdown 大纲 | 支持 | 支持 |
 | 直接提问 | 复制提问，粘贴回答 | 通过已登录的 Codex CLI |
 | 多个助手共同维护 | 导出后转入本地 | 通过 MCP 或 CLI 写入项目记录 |
 | 存储 | 当前浏览器按图独立保存 | 每个工作区多张图，按文件保存 |
@@ -105,9 +126,13 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 | expand_node | 传 key、base、anchor、branches。每项 label 必填，reason、next 可选。可另带 question 和 answer。只保存问答时传空数组 |
 | update_node | 记录判断、下一步和来源，可附链接 |
 | decide_branch | 明确决定后，stop 或 reopen，并填写理由 |
+| remove_branch | 传 key、base、node_id 和 keep_children。true 保留下级，false 移除整支 |
+| edit_history | 传 key、base 和 action（undo 或 redo）。先核对 read_map 里的 undo 和 redo 摘要 |
 | open_map | 获取仅本机可访问的画布地址 |
 
 中心话题的 anchor 是 `@`，已有组用 `#组名`，其他分支用 read_map 返回的 id。base 是最近读取的 revision，冲突后先重新读取。工具只处理配置的工作区，不自动监听全部对话。多个项目可分别指定不同的 MCP 服务器名和工作区。
+
+命令行对应 `python -X utf8 scripts/map.py remove story --node route --keep-children --base 3`、`python -X utf8 scripts/map.py undo story --base 4` 和 `python -X utf8 scripts/map.py redo story --base 5`。将 story、route 和版本号替换为实际值。去掉 `--keep-children` 会移除整条分支。撤销后版本号仍递增，旧版本写入会被拒绝。
 
 ## Codex 技能
 
@@ -128,4 +153,8 @@ uv run python -X utf8 tests/check_mcp.py
 
 浏览器回归使用 Node.js 与 Playwright。在测试环境安装 playwright 及 Chromium 后运行 `node tests/browser.cjs`。可用 `BROWSER_PATH` 指向本机浏览器，用 `SNAP_DIR` 指定本地截图输出目录。
 
-界面思路受到 [ThoughtDAG](https://github.com/chenxiachan/thoughtdag) 启发。画布、分支记录器和 MCP 接口独立实现。
+重新录制演示时，先构建页面，开发环境另装 Playwright、Chromium 和 sharp 0.35 或更高版本，再运行 `node scripts/record_demo.cjs`。脚本在空白浏览器环境使用公开例子和预设回答，录制网页操作，生成 `docs/demo.gif` 和静态预览。无需账号，不读取本地导图。
+
+## 设计参考
+
+从 [ThoughtDAG](https://github.com/chenxiachan/thoughtdag) 借鉴分支对话的思路。[tldraw](https://tldraw.dev/sdk-features/history) 展示了怎样把多个变化合并为一步撤销。[SimpleMindMap](https://wanglin2.github.io/mind-map-docs/course/course3.html) 和 [React Flow](https://reactflow.dev/examples/nodes/delete-middle-node) 展示了单独移除中间节点并接回下级的操作。画布、分支记录器和 MCP 接口独立实现。

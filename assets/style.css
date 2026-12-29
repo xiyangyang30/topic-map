@@ -508,6 +508,21 @@ body[data-mode='demo'] #repo {
   min-width: 40px;
   font-variant-numeric: tabular-nums;
 }
+#tools #undo:not(:disabled),
+#tools #redo:not(:disabled) {
+  color: var(--brand);
+  background: var(--selected);
+}
+#tools #undo:hover:not(:disabled),
+#tools #redo:hover:not(:disabled) {
+  background: #d5e6db;
+}
+#tools button + button {
+  margin-left: 1px;
+}
+#tools button:disabled {
+  opacity: 0.38;
+}
 #tools span {
   width: 1px;
   height: 15px;
@@ -774,6 +789,42 @@ p {
   flex-wrap: wrap;
   margin-top: 14px;
 }
+.removed {
+  display: inline-block;
+  padding: 4px;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.remove-option {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.remove-option:has(:checked) {
+  border-color: #94b9a2;
+  background: #f3f8f3;
+}
+.remove-option input {
+  margin: 0;
+  accent-color: var(--brand);
+}
+.remove-option span {
+  font-weight: 600;
+}
+.remove-option small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.past {
+  margin-bottom: 10px;
+}
 .primary,
 .secondary {
   height: 36px;
@@ -1018,6 +1069,11 @@ input[type='radio'] {
     display: none;
   }
 }
+@media (min-width: 1040px) and (max-width: 1179px) {
+  #tools {
+    bottom: var(--bottom);
+  }
+}
 @media (max-width: 690px) {
   .brand span {
     display: none;
@@ -1095,6 +1151,16 @@ input[type='radio'] {
   }
   #tools {
     padding: 2px;
+  }
+}
+@media (max-width: 486px) {
+  #legend {
+    display: none;
+  }
+  #selection .light,
+  #selection .danger {
+    padding: 4px;
+    gap: 3px;
   }
 }
 @media (max-width: 580px) {

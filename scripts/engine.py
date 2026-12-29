@@ -23,7 +23,7 @@ def context(doc, anchor):
         i = c.parent(n)
     turns = [
         {"q": e["question"][:1000], "a": e["answer"][:2400]}
-        for e in doc["events"]
+        for e in c.timeline(doc)[0]
         if e.get("anchor") == anchor and e.get("answer")
     ][-5:]
     return dict(

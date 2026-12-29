@@ -177,6 +177,91 @@ class GraphTests(unittest.TestCase):
         c.commit("demo", 2, lambda _, ns: c.decision(ns, "#测试", "reopen"))
         self.assertEqual(len(c.materialize(self.expand(3, "t", ["x"]))), 2)
 
+    def test_undo_redo_one_answer_and_revision(self):
+        original = self.expand()
+        d = c.step("demo", 1, "undo")
+        self.assertFalse(c.materialize(d))
+        self.assertEqual(c.info(d)["revision"], 2)
+        self.assertEqual(engine.context(d, "@")["conversation"], [])
+        self.assertFalse(c.info(d)["undo"])
+        with self.assertRaises(c.Conflict):
+            self.expand(1)
+        with self.assertRaises(ValueError):
+            c.step("demo", 2, "undo")
+        d = c.step("demo", 2, "redo")
+        self.assertEqual(c.materialize(d), c.materialize(original))
+        self.assertEqual(engine.context(d, "@"), engine.context(original, "@"))
+        c.step("demo", 3, "undo")
+        self.expand(4, labels=["一个新主意"])
+        with self.assertRaises(ValueError):
+            c.step("demo", 5, "redo")
+
+    def test_delete_out_of_order_and_keep_children(self):
+        first, second, *_ = c.materialize(self.expand())
+        d = self.expand(1, first, ["小路", "公园"])
+        a, b = list(c.materialize(d))[-2:]
+        d = self.expand(2, a, ["河畔"])
+        leaf = list(c.materialize(d))[-1]
+        before = c.commit(
+            "demo",
+            3,
+            {
+                "stage": "更新",
+                "summary": "保留进展",
+                "changes": [
+                    {
+                        "id": second,
+                        "via": [first, a, leaf],
+                        "source": "用户判断",
+                        "reason": "稍后再讨论",
+                    }
+                ],
+            },
+        )
+        d = c.commit("demo", 4, lambda _, n: c.removal(n, first, True))
+        ns = c.materialize(d)
+        self.assertNotIn(first, ns)
+        self.assertEqual([c.parent(ns[i]) for i in (a, b, leaf)], ["@", "@", a])
+        self.assertEqual(ns[second]["via"], [a, leaf])
+        self.assertEqual(c.materialize(c.step("demo", 5, "undo")), c.materialize(before))
+        d = c.commit("demo", 6, lambda _, n: c.removal(n, first))
+        ns = c.materialize(d)
+        self.assertFalse({first, a, b, leaf} & ns.keys())
+        self.assertFalse(ns[second]["via"])
+        self.assertEqual(ns[second]["reason"], "稍后再讨论")
+        self.assertEqual(c.materialize(c.step("demo", 7, "undo")), c.materialize(before))
+        self.assertEqual(c.materialize(c.step("demo", 8, "redo")), ns)
+        with self.assertRaises(ValueError):
+            c.commit("demo", 9, lambda _, n: c.removal(n, "@"))
+
+    def test_history_settings_and_freeze(self):
+        c.configure("demo", 0, "creative", "一段设定")
+        first = next(iter(c.materialize(self.expand(1))))
+        c.commit("demo", 2, lambda _, n: c.decision(n, first, "stop", "条件不允许"))
+        self.assertEqual(c.materialize(c.step("demo", 3, "undo"))[first]["state"], "待探索")
+        c.step("demo", 4, "undo")
+        self.assertEqual(
+            c.settings(c.step("demo", 5, "undo")), {"mode": "general", "background": ""}
+        )
+        self.assertEqual(
+            c.settings(c.step("demo", 6, "redo")), {"mode": "creative", "background": "一段设定"}
+        )
+        c.step("demo", 7, "redo")
+        self.assertEqual(c.materialize(c.step("demo", 8, "redo"))[first]["state"], "已终止")
+
+    def test_legacy_preserved_and_conflicts(self):
+        d = self.expand()
+        old = {"schema": 1, "title": "旧图", "events": d["events"]}
+        c.save(c.directory("demo"), old)
+        first = next(iter(c.materialize(old)))
+        with self.assertRaises(ValueError):
+            c.step("demo", 1, "undo")
+        self.expand(1, first, ["乙"])
+        with self.assertRaisesRegex(ValueError, "同名"):
+            c.commit("demo", 2, lambda _, n: c.removal(n, first, True))
+        self.assertEqual(c.materialize(c.step("demo", 2, "undo")), c.materialize(old))
+        self.assertFalse(c.info(c.load(c.directory("demo")))["undo"])
+
 
 if __name__ == "__main__":
     unittest.main()

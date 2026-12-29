@@ -19,7 +19,7 @@ import core as c
 import engine
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 3
+VERSION = 4
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -141,8 +141,12 @@ def serve(loc):
                     return self.reply(200, panel(directory(new_id), new_id))
                 if action == "configure":
                     return self.reply(200, c.configure(key, base, obj["mode"], obj["background"]))
+                if action in ("undo", "redo"):
+                    return self.reply(200, c.step(key, base, action))
 
                 def build(d, nodes):
+                    if action == "remove":
+                        return c.removal(nodes, i, obj["keepChildren"])
                     if action == "expand":
                         return c.branch_event(
                             nodes,
@@ -249,10 +253,14 @@ def main():
             "import",
             "decide",
             "configure",
+            "remove",
+            "undo",
+            "redo",
         ],
     )
     ap.add_argument("--action", dest="decision", choices=["stop", "reopen"])
     ap.add_argument("--node")
+    ap.add_argument("--keep-children", action="store_true")
     ap.add_argument("--reason", default="")
     ap.add_argument("key", nargs="?")
     ap.add_argument("--base", type=int)
@@ -273,6 +281,11 @@ def main():
             )
     require(a.key, "缺少主题代号")
     loc = directory(a.key)
+    if a.action in ("undo", "redo"):
+        return c.info(c.step(a.key, a.base, a.action))
+    if a.action == "remove":
+        require(a.node, "请指定 --node")
+        return c.info(c.commit(a.key, a.base, lambda _, ns: c.removal(ns, a.node, a.keep_children)))
     if a.action == "configure":
         require(a.mode is not None or a.background is not None, "请指定对话方式或背景")
         current = c.settings(load(loc))

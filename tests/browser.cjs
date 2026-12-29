@@ -152,10 +152,77 @@ const cli = (...args) =>
     await click('[data-act="append"]');
     await p.waitForSelector('.node:has-text("火锅")');
     assert.equal(cli('show', liveMap.key).nodes[0].next, '');
+    await click('#undo');
+    await p.waitForSelector('.node:has-text("火锅")', { state: 'detached' });
+    await click('#undo');
+    await p.waitForSelector('.mode-name:has-text("行动规划")');
+    assert.equal(cli('show', liveMap.key).revision, 4);
+    await p.reload();
+    await click('#redo');
+    await p.waitForSelector('.mode-name:has-text("选择比较")');
+    await p.keyboard.press('Control+Shift+z');
+    await p.waitForSelector('.node:has-text("火锅")');
+    assert.equal(cli('show', liveMap.key).nodes.length, 2);
+    await click('.node:has-text("自助餐")');
+    await click('#sheet [data-act="remove"]');
+    await click('[data-act="confirm-remove"]');
+    await p.waitForSelector('.node:has-text("自助餐")', { state: 'detached' });
+    assert.equal(cli('show', liveMap.key).nodes[0].label, '火锅');
+    await click('#toast button');
+    await p.waitForSelector('.node:has-text("自助餐")');
+    await click('#input');
+    await p.keyboard.type('draft');
+    await p.keyboard.press('Control+z');
+    assert.equal(await p.locator('#input').inputValue(), '');
+    assert.equal(cli('show', liveMap.key).revision, 8);
     await p.goto(pathToFileURL(path.resolve(__dirname, '../docs/index.html')).href);
     cli('stop', liveMap.key);
     await p.waitForSelector('.node');
     await screenshot('public');
+    assert.ok(await p.locator('#undo').isDisabled());
+    await click('[data-id="voices"]');
+    await click('#selection [data-act="remove"]');
+    assert.ok((await p.locator('#sheet').innerText()).includes('共移除 3'));
+    await screenshot('remove');
+    await click('[data-act="hide"]');
+    assert.equal(await p.locator('.node').count(), 3);
+    await p.keyboard.press('Delete');
+    await click('[data-act="confirm-remove"]');
+    assert.equal(await p.locator('.node').count(), 7);
+    assert.equal(await p.locator('[data-id="market"]').count(), 1);
+    await p.keyboard.press('Control+z');
+    await p.waitForSelector('[data-id="voices"]');
+    await p.keyboard.press('Control+y');
+    await p.waitForSelector('[data-id="market"]');
+    await click('#undo');
+    await click('[data-id="voices"]');
+    await click('#selection [data-act="remove"]');
+    await click('#sheet [value="tree"]');
+    await click('[data-act="confirm-remove"]');
+    assert.equal(await p.locator('.node').count(), 5);
+    await p.reload();
+    await p.waitForSelector('.node');
+    await click('#more');
+    const [dl] = await Promise.all([p.waitForEvent('download'), click('[data-act="outline"]')]);
+    const md = fs.readFileSync(await dl.path(), 'utf8');
+    assert.ok(
+      md.includes('交换人生一天') &&
+        md.includes('互换爱好') &&
+        !md.includes('城市声音地图') &&
+        !md.includes('末班车') &&
+        !md.includes('手机录'),
+    );
+    await click('#more');
+    const [backup] = await Promise.all([p.waitForEvent('download'), click('[data-act="export"]')]);
+    cli('import', 'roundtrip', '--input', await backup.path());
+    const backed = cli('show', 'roundtrip');
+    assert.equal(backed.nodes.length, 7);
+    assert.equal(cli('undo', 'roundtrip', '--base', String(backed.revision)).nodes.length, 10);
+    await click('#log');
+    await click('#sheet [data-act="undo"]');
+    await p.waitForSelector('[data-id="voices"]');
+    await click('#focusMode');
+    assert.equal(await p.locator('.node').count(), 6);
     await click('#newMap');
     await click('[data-profile="creative"]');
     await p.waitForTimeout(200);
@@ -173,6 +240,13 @@ const cli = (...args) =>
     await click('[data-act="parse"]');
     await click('[data-act="append"]');
     await p.waitForSelector('#sheet[hidden]', { state: 'attached' });
+    assert.ok(await p.locator('#redo').isDisabled());
+    await click('#undo');
+    assert.equal(await p.locator('.node').count(), 6);
+    await click('#promptCopy');
+    assert.ok(!(await p.locator('#carry').inputValue()).includes('新方向甲'));
+    await click('#sheet [data-act="hide"]');
+    await click('#redo');
     await p.reload();
     await p.waitForSelector('.node');
     assert.equal(await p.locator('.node').count(), 11);
@@ -251,7 +325,7 @@ const cli = (...args) =>
     }
     assert.deepEqual(errors, []);
     console.log(
-      'PASS: live HTTP, five branches, guarded stop, reload, reopen, static Pages import and persistence, CSRF rejection',
+      'PASS: live + Pages, undo/redo, deletion scopes, shortcuts, draft isolation, export roundtrip, multi-map, layouts and guarded sync',
     );
   } finally {
     await browser.close();

@@ -66,6 +66,13 @@ async def test():
             assert other["conversation"] == []
             await call("configure_map", base=7, background="")
             assert (await call("read_map"))["background"] == ""
+            cut = await call("remove_branch", base=8, node_id=nid, keep_children=False)
+            assert len(cut["nodes"]) == 4 and cut["undo"] and not cut["redo"]
+            restored = await call("edit_history", base=9, action="undo")
+            assert len(restored["nodes"]) == 7 and restored["revision"] == 10
+            assert (await call("read_branch", anchor=nid))["conversation"][0]["a"] == "有一封信。"
+            assert len((await call("edit_history", base=10, action="redo"))["nodes"]) == 4
+            print("OK: subtree deletion, undo and redo with preserved conversation.")
             print("OK: 5 + 2 branches, reopen, mode, brief, scoped reply with zero branches.")
 
 
