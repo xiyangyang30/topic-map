@@ -17,11 +17,13 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 import artifacts
+import bridge
 import core as c
 import engine
+import thread_client
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 5
+VERSION = 6
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -42,11 +44,12 @@ def running(loc):
         pass
 
 
-def serve(loc):
+def serve(loc, thread=None):
     load(loc)
     prefix = "/" + secrets.token_hex(20) + "/"
     ai_slot = threading.BoundedSemaphore(1)
     key = loc.name
+    link = bridge.Bridge(loc, thread) if thread else None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -78,14 +81,24 @@ def serve(loc):
                 prefix,
                 prefix + "data",
                 prefix + "ping",
+                prefix + "connection",
             ):
                 return self.send_error(404)
             server.active = time.monotonic()
             try:
                 if self.path.endswith("/ping"):
                     return self.reply(200, "topic-map", "text/plain")
+                if self.path.endswith("/connection"):
+                    return self.reply(200, link.info() if link else {})
                 if self.path == prefix:
-                    return self.reply(200, view(load(loc), "live"), "text/html")
+                    page = view(load(loc), "live")
+                    if link:
+                        page = page.replace(
+                            '<body data-mode="live"',
+                            '<body data-connected="yes" data-mode="live"',
+                            1,
+                        )
+                    return self.reply(200, page, "text/html")
                 meta = (loc / "记录.json").stat()
                 tag = f'"{meta.st_mtime_ns}-{meta.st_size}"'
                 if tag == self.headers.get("If-None-Match"):
@@ -113,6 +126,13 @@ def serve(loc):
                 base = obj["base"]
                 action = obj["action"]
                 i = obj.get("anchor", "@")
+                if action in ("queue", "capture", "cancel", "detach"):
+                    require(link, "未连接当前对话")
+                    if action == "queue":
+                        return self.reply(200, link.send(base, i, obj["question"], obj["count"]))
+                    if action == "capture":
+                        return self.reply(200, link.capture(obj["target"]))
+                    return self.reply(200, link.release(obj["request"], action == "cancel"))
                 if action == "ask":
                     d = load(loc)
                     c.check_rev(d, base)
@@ -173,7 +193,11 @@ def serve(loc):
                         )
                     if action in ("stop", "reopen"):
                         return c.decision(
-                            nodes, i, action, obj.get("reason", ""), obj.get("detail", "")
+                            nodes,
+                            i,
+                            action,
+                            obj.get("reason", ""),
+                            obj.get("detail", ""),
                         )
                     if action == "edit":
                         c.require_open(nodes, i)
@@ -211,6 +235,9 @@ def serve(loc):
         server.active = time.monotonic()
         server.timeout = 3
         info = {"url": url, "pid": os.getpid(), "version": VERSION}
+        if link:
+            info["binding"] = bridge.short_hash(thread)
+            link.start()
         put(ready, encode(info))
         try:
             while (
@@ -218,15 +245,17 @@ def serve(loc):
             ):
                 server.handle_request()
         finally:
+            if link:
+                link.close()
             if ready.exists() and read(ready) == info:
                 ready.unlink(missing_ok=True)
 
 
-def panel(loc, key):
+def panel(loc, key, thread=None):
     load(loc)
     with locked(loc):
         info = running(loc)
-        if info:
+        if info and info.get("binding") == (bridge.short_hash(thread) if thread else None):
             return dict(info, new=False)
         opts = (
             {"creationflags": subprocess.CREATE_NO_WINDOW}
@@ -234,7 +263,8 @@ def panel(loc, key):
             else {"start_new_session": True}
         )
         proc = subprocess.Popen(
-            [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), "_serve", key],
+            [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), "_serve", key]
+            + (["--connect"] if thread else []),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -244,7 +274,7 @@ def panel(loc, key):
         for _ in range(100):
             time.sleep(0.08)
             info = running(loc)
-            if info:
+            if info and info.get("pid") == proc.pid:
                 return dict(info, new=True)
             if proc.poll() is not None:
                 break
@@ -262,6 +292,8 @@ def main():
             "update",
             "render",
             "live",
+            "context",
+            "respond",
             "stop",
             "_serve",
             "demo",
@@ -277,6 +309,8 @@ def main():
     )
     ap.add_argument("--action", dest="decision", choices=["stop", "reopen"])
     ap.add_argument("--node")
+    ap.add_argument("--connect", action="store_true", help="绑定发起此命令的 Codex 对话")
+    ap.add_argument("--request")
     ap.add_argument("--file", action="append")
     ap.add_argument("--url", action="append")
     ap.add_argument("--keep-children", action="store_true")
@@ -296,14 +330,34 @@ def main():
         if not (directory(a.key) / "记录.json").exists():
             d = read(c.HOME / "assets" / "example.json")
             c.commit(
-                a.key, 0, d["events"], d["title"], retro=True, create_only=True, **c.settings(d)
+                a.key,
+                0,
+                d["events"],
+                d["title"],
+                retro=True,
+                create_only=True,
+                **c.settings(d),
             )
     require(a.key, "缺少主题代号")
     loc = directory(a.key)
+    if a.action == "context":
+        d = load(loc)
+        anchor = a.node or "@"
+        c.require_open(c.materialize(d), anchor)
+        return {"context": bridge.packet(loc, d, anchor, secrets.token_hex(12), "auto")}
+    if a.action == "respond":
+        payload = json.loads(
+            (sys.stdin.buffer.read() if a.input == "-" else Path(a.input).read_bytes()).decode(
+                "utf-8-sig"
+            )
+        )
+        return bridge.respond(a.key, a.request, payload, a.file)
     if a.action in ("attach", "followup"):
         require(a.node, "请指定 --node")
         outputs = artifacts.from_workspace(
-            Path.cwd(), a.file, [(urlsplit(u).hostname or "链接", u) for u in (a.url or [])]
+            Path.cwd(),
+            a.file,
+            [(urlsplit(u).hostname or "链接", u) for u in (a.url or [])],
         )
         if a.action == "attach":
             return c.info(
@@ -347,7 +401,9 @@ def main():
     if a.action == "decide":
         require(a.decision and a.node, "请指定 --node 和 --action")
         d = c.commit(
-            a.key, a.base, lambda _, nodes: c.decision(nodes, a.node, a.decision, a.reason)
+            a.key,
+            a.base,
+            lambda _, nodes: c.decision(nodes, a.node, a.decision, a.reason),
         )
         return {"revision": len(d["events"]), "summary": d["events"][-1]["summary"]}
     if a.action == "show":
@@ -400,11 +456,11 @@ def main():
             put(loc / "导图.html", view(load(loc)))
         return str(loc / "导图.html")
     if a.action == "_serve":
-        return serve(loc)
+        return serve(loc, thread_client.current() if a.connect else None)
     if a.action == "stop":
         (loc / ".live.json").unlink(missing_ok=True)
         return "已断开，记录保留"
-    return panel(loc, a.key)
+    return panel(loc, a.key, thread_client.current() if a.connect else None)
 
 
 if __name__ == "__main__":

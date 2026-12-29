@@ -18,7 +18,14 @@
 
 ### 在节点里接着聊
 
-**本机版**使用已登录的 Codex 生成短标题和回答。点击气泡使用「追问建分支」，新节点保存这次问答和文件。如果回答中出现多个独立的想法，会在这个新节点下继续分叉。想让几个方向直接成为当前节点的下级，可以在普通输入框选择「智能分支」。只想补充已有讨论时，选「只回答」。
+**连接当前 Codex 对话**　从同一项目的 Codex 对话运行 `python -X utf8 /path/to/topic-map/scripts/map.py live my-map --connect`，将 my-map 换成现有导图的代号。也可以安装下方技能后说“用 $topic-map 把这张导图连接到当前对话”。确认右下角显示「当前对话」后，点击节点气泡输入问题。
+
+- **导图 → 聊天**　通过本地 [Codex App Server](https://developers.openai.com/codex/app-server/) 的消息队列提交给当前会话，使用该会话已有的模型、工具、上下文、额度和权限。对话忙时等本轮结束，保持桌面端打开。发出前可用回形针附文件。输入框旁的「当前对话」可查看状态、撤回尚未处理的排队消息或解除等待。
+- **聊天 → 导图**　技能按讨论内容更新方向并附上交付物。节点追问按编号回写，连接期间还会检查这条会话的新增问答摘要。普通消息唯一匹配至少四个字符的完整节点名时自动收录。想把“继续”“展开说说”明确放到某处，选节点，点「当前对话 → 下一轮收进…」。也可暂停自动收录。过往聊天不批量导入。
+- **文件和分支**　请使用配套技能，以便助手调用 `respond` 回写文件、链接和内容分支。即使没有结构化回写，只要该客户端能从同一会话读到已完成的答复，服务也会按编号回收正文。不会凭聊天里出现的路径自动读取本机文件。
+- **适用范围**　需要从 Codex 对话内启动且有 CODEX_THREAD_ID，客户端需支持实验性的 thread/queue/add、thread/queue/list 和 thread/turns/list。当前目录须和会话的工作目录一致。不支持时会显示连接提示，不会偷偷改用独立模型。没有打开原会话时，排队成功也可能仍在等待。
+
+**独立本机模式**　省略 `--connect` 时使用临时 CLI。该模式没有当前会话的上下文，适合独立构思。点气泡使用「追问建分支」。选择「智能分支」按内容拆分，选择「只回答」补充现有节点。
 
 **网页版和离线副本**用本地规则提取标题。点「复制提问」检查分支背景，粘贴到你的 AI，再通过「导入回答」补到新节点。「从列表提取方向」可从编号、项目符号或 Markdown 标题提取新方向，核对后保存。只保存问答时，方向列表留空。
 
@@ -27,9 +34,9 @@
 ### 文件与链接
 
 - 节点详情自动收集本节点回答中的网页链接、MCP 附件和本机生成的文件。点「添加」可手动附上文件或网址。文件名相同但内容不同的版本会分别保留。
-- 在本机试着问「帮我做一份三行的 Excel 录音准备表，再写一份 Word 清单」。支持生成基础 .xlsx 表格、.docx 文档以及 Markdown、Python 等文本文件。表格为单张工作表，内容按文本保存。代码仅供下载，不自动执行。
+- 已连接时，可以请当前助手读附件、查阅资料、生成文件，再把实际交付物放回节点。独立模式内置的基础生成器可生成单表 Excel、简单 Word 文档和文本文件。下载代码不会执行它。
 - 既有路径引用只提供复制路径，应用不会擅自读取电脑里的文件。需要可下载的副本时，请附上原文件。每次最多 16 项，合计 4 MiB。浏览器存储空间有限，大文件请保留原件。
-- 附件随导图、离线页面和 JSON 备份保存，撤销或删除后仍可能存在于历史记录里。本机追问只携带当前节点的附件名称和链接，不会把附件正文传给模型。公开分享建议先检查 Markdown 大纲。
+- 附件随导图、离线页面和 JSON 备份保存，撤销或删除后仍可能存在于历史记录里。已连接时，当前路径的附件会在项目导图目录的 `.sync` 下准备工作副本。其他分支默认仅提供文件名和节点编号。独立模式仅传文件名和链接。备份、日志、私有工作副本和本机预览地址请勿对外分享。
 
 ## 改变主意时
 
@@ -73,7 +80,7 @@
 | 撤销、重做、单节点或整支删除、Markdown 大纲 | 支持 | 支持 |
 | 直接追问和标题 | 从问题提取标题，手动接入回答 | Codex 自动命名并回答 |
 | 节点产物 | 上传、下载、提取链接 | 另支持模型生成文件和 MCP 归档 |
-| 直接提问 | 复制提问，粘贴回答 | 通过已登录的 Codex CLI |
+| 直接提问 | 复制提问，粘贴回答 | 连接当前 Codex 对话，或单独调用 CLI |
 | 多个助手共同维护 | 导出后转入本地 | 通过 MCP 或 CLI 写入项目记录 |
 | 存储 | 当前浏览器按图独立保存 | 每个工作区多张图，按文件保存 |
 
@@ -104,7 +111,7 @@ python -X utf8 scripts/map.py show story
 - 左上角菜单按文件、编辑、视图、导出分组。悬停展开子菜单，窄屏点击后在原位切换。键盘支持方向键、Enter 和 Esc。右上角「…」保留常用操作。
 - 点击分组聚焦，右键节点看详情。点气泡或「追问」输入问题，按 Shift + Enter 换行。标题可以在详情里修改。
 - 在「编辑 → 手动添加分支」可一次输入多行。同一上级下重名会跳过。新追问遇到同名标题会自动编号。终止会暂停节点和下属方向，重启恢复之前的判断。
-- 本机直接提问使用 [Codex CLI](https://developers.openai.com/codex/noninteractive/)。先用 `codex login` 登录并确保 `codex` 在 PATH 中。第一次发送前会提示，调用使用现有额度。应用用临时、只读的 `codex exec` 请求结构化回答，模型可能漏拆或重复，结果仍需检查。只带中心话题、对话方式、共同背景、当前路径、直属分支标题与本节点最近五次问答，不读取其他聊天。此调用独立于原来的聊天会话。
+- 独立本机模式使用 [Codex CLI](https://developers.openai.com/codex/noninteractive/)。先用 `codex login` 登录并确保 `codex` 在 PATH 中。应用用临时、只读的 `codex exec` 请求结构化回答。首次发送前会提示。
 - 其他 AI 可通过下方 MCP 直接写回答和分支，无需安装 Codex。MCP 本身不保证宿主提供常驻侧边栏。使用宿主的网页预览或本机浏览器打开 `open_map` 返回的地址。画布会自动读入后续修改。
 
 ## 接入 MCP
@@ -141,6 +148,7 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 | list_maps / create_map | 列出当前工作区的图，或按 key 和标题新建，mode 和 background 可选 |
 | configure_map | 传 key、base 和需要修改的 mode 或 background。传空字符串清除背景 |
 | read_map / read_branch | 读取当前版本、稳定节点编号、状态，或当前分支的上下文 |
+| prepare_branch_files | 为有本地文件权限的宿主准备指定路径上的附件副本，并返回项目相对路径 |
 | record_followup | 传 key、base、anchor、question，可附 answer、精炼的 title、branches、files 和 links。追问新建子节点，多个方向在其下展开 |
 | expand_node | 给当前节点附加问答与同级方向。每项 label 必填，reason、next 可选。只保存问答时传空数组。可附 files 和 links |
 | attach_artifacts | 给已有节点附上工作区相对路径 files 和 [名称, 网址] 对组成的 links 数组。导图保存文件副本 |
@@ -160,6 +168,8 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 
 将本仓库的 `SKILL.md`、`agents`、`scripts`、`assets`、`pyproject.toml` 放在 `~/.codex/skills/topic-map/` 下，不要覆盖自定义版本。新会话可输入 `$topic-map`，例如“用 $topic-map 把刚才聊的三种旅行方案分别画出来，只深入其中的海岛路线”。希望特定对话自动使用，可在项目 `AGENTS.md` 中注明触发范围。技能可以独立工作，MCP 为可选接口。
 
+节点回写命令为 `python -X utf8 scripts/map.py respond my-map --request <请求编号> --input reply.json --file outputs/report.md`。reply.json 提供 title、answer、branches、links，可选 resolved 和 next。每份文件用单独的 --file 指定。请求编号由服务产生，仅绑定的会话能写回。旧节点被删除、终止或改变上级时暂停回写，避免将回答移到其他分支。用 `python -X utf8 scripts/map.py context my-map --node route` 可为节点取出本地资料包。
+
 ## 发布自己的演示
 
 运行 `python -X utf8 scripts/build_pages.py`。它只使用 `assets/example.json`、`assets/modes.json` 和界面文件。保持示例无私人数据，推送后在 GitHub 仓库 Settings → Pages 选择 Deploy from a branch，选择 main 与 /docs。见 [GitHub Pages 文档](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。静态页面不托管模型服务，也不应嵌入密钥。
@@ -169,7 +179,7 @@ codex mcp add topic-map -- uv run --project /path/to/topic-map python -X utf8 /p
 本机预览只绑定 127.0.0.1，20 分钟无请求自动停止。随机地址具有读写当前图和触发本机模型请求的能力，请勿公开。数据未经加密，项目记录、导出文件和截图可能包含私密信息。只向受信任的客户端提供工作区访问，不要把私人对话放到公共仓库中。
 
 ```sh
-python -X utf8 tests/test_map.py
+python -X utf8 -m unittest discover -s tests
 uv run python -X utf8 tests/check_mcp.py
 ```
 

@@ -97,6 +97,10 @@ async def test():
                 {"name": "网址", "url": "https://example.org/"},
             ]
             assert not (await call("read_branch", anchor="@"))["artifacts"]
+            info = await call("prepare_branch_files", anchor=child["id"])
+            assert len(info["inputs"]) == 1
+            assert info["inputs"][0]["name"] == "example.md"
+            assert (Path(tmp) / info["inputs"][0]["path"]).is_file()
             print("OK: independent follow-up, files and URL ownership.")
             print("OK: 5 + 2 branches, reopen, mode, brief, scoped reply with zero branches.")
 

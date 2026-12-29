@@ -341,12 +341,20 @@ def materialize(d):
                 "groupDecision",
                 "thread",
                 "artifacts",
+                "syncId",
                 "settings",
                 "remove",
             }
             and all(nonempty(event.get(k)) for k in ("stage", "summary", "recorded")),
             "记录缺少标题或摘要",
         )
+        if "syncId" in event:
+            require(
+                isinstance(event["syncId"], str)
+                and re.fullmatch(r"[a-f0-9]{24}", event["syncId"])
+                and event.get("answer"),
+                "无效的同步记录",
+            )
         if "artifacts" in event:
             require("anchor" in event and "groupDecision" not in event, "附件需要归属节点")
             artifacts.validate(event["artifacts"])
@@ -394,7 +402,8 @@ def materialize(d):
                 current.closed_groups[g] = decision["reason"]
             else:
                 require(
-                    decision.get("action") == "reopen" and g in current.closed_groups, "分组未终止"
+                    decision.get("action") == "reopen" and g in current.closed_groups,
+                    "分组未终止",
                 )
                 del current.closed_groups[g]
             continue
@@ -441,7 +450,8 @@ def materialize(d):
                 "请注明来源、理由及状态 " + i,
             )
             require(
-                node["state"] != "已选定" or node["source"] == "用户判断", "已选定需要用户明确选择"
+                node["state"] != "已选定" or node["source"] == "用户判断",
+                "已选定需要用户明确选择",
             )
             require(
                 isinstance(node["next"], str)
@@ -643,7 +653,10 @@ def followup_event(nodes, anchor, question, answer="", title="", outputs=None, b
         nodes, anchor, [{"label": label, "reason": question.strip()}], source="讨论记录"
     )
     event.update(
-        thread=event["changes"][0]["id"], stage="分支追问", question=question.strip(), summary=label
+        thread=event["changes"][0]["id"],
+        stage="分支追问",
+        question=question.strip(),
+        summary=label,
     )
     if answer:
         event["answer"] = answer

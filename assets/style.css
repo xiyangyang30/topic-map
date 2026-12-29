@@ -844,6 +844,39 @@ p {
   font-weight: 600;
   padding: 6px;
 }
+[data-connected] #provider {
+  gap: 4px;
+  border-radius: 9px;
+  background: var(--tint);
+  white-space: nowrap;
+}
+[data-connected] #provider svg { width: 13px; height: 14px; }
+[data-connected] #dock .row { gap: 5px; }
+.channel-card {
+  margin: 6px 0 12px;
+  padding: 14px 16px;
+  background: var(--tint);
+  border-radius: 12px;
+  color: var(--brand);
+}
+.channel-card p { margin: 6px 0 0; }
+.answer-card {
+  padding: 12px 14px;
+  border-radius: 4px 12px 12px 4px;
+  border-left: 3px solid var(--brand);
+  background: var(--tint);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
+}
+.answer-card p { margin: 0; }
+@media(max-width:405px) {
+  [data-connected] #provider svg:first-child { display: none; }
+  [data-connected] #dock .row { gap: 2px; }
+  [data-connected] #add { padding: 0 6px; }
+  [data-connected] #add svg { display:none; }
+}
 #provider:disabled {
   opacity: 1;
 }

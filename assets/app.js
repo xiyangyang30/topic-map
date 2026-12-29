@@ -11,6 +11,9 @@
     $('library').hidden = true;
     $('promptCopy').hidden = true;
   }
+  const connected = live && document.body.dataset.connected === 'yes';
+  let channel = { status: '连接中', watch: 'smart' },
+    checkChannel = false;
   const modes = JSON.parse($('modes').textContent);
   const modeOf = (d) => (Object.hasOwn(d, 'mode') ? d.mode : 'research');
   const profile = () => modes[modeOf(doc)];
@@ -130,7 +133,18 @@
     $('sync').style.setProperty('--dot', ok ? '#4a826c' : '#bd7c3a');
   }
   function status() {
-    sync(live ? '实时同步' : demo ? '本机保存' : '离线副本');
+    if (connected) {
+      sync(
+        channel.warning
+          ? '检查同步'
+          : channel.pending
+            ? channel.status
+            : channel.connected
+              ? '对话已连接'
+              : '连接中',
+        !channel.warning,
+      );
+    } else sync(live ? '实时同步' : demo ? '本机保存' : '离线副本');
   }
   function toast(msg, fn, label = '查看回答') {
     clearTimeout(timer);
@@ -726,6 +740,7 @@
       : '保存追问并自动生成子标题，无需 AI';
     $('send').setAttribute('aria-label', live ? '发送问题' : '保存追问');
     $('send').innerHTML = busy ? '<span class="spinning"></span>' : icon('up');
+    if (connected) channelUI();
   }
   function resetComposer() {
     $('dock').classList.remove('near', 'asking');
@@ -932,7 +947,7 @@
         results.push({ name, path: match });
       }
     }
-    return results;
+    return results.sort((a, b) => Number(!a.data) - Number(!b.data));
   }
   function outputRow(item, index) {
     const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
@@ -1027,6 +1042,8 @@
       i = n.id;
     const hist = historyFor(i),
       outputs = collectOutputs(n, hist);
+    const latest = hist.find((e) => owner(e) === i && e.answer);
+    const reply = latest?.syncId ? latest : null;
     let extra = '',
       actions = '';
     if (n.parent) extra += `<div class="muted">上级 ${linkTo(n.parent)}</div>`;
@@ -1038,7 +1055,13 @@
         '</div>';
       if (doc.background) extra += '<h3>共同背景</h3><p>' + esc(doc.background) + '</p>';
     }
-    if (n.reason && !edits.done.some((e) => e.thread === i && e.question === n.reason))
+    if (reply)
+      extra += '<h3>最新回答</h3><div class="answer-card"><p>' + esc(reply.answer) + '</p></div>';
+    if (
+      n.reason &&
+      n.reason !== reply?.answer &&
+      !edits.done.some((e) => e.thread === i && e.question === n.reason)
+    )
       extra += `<h3>${n.state === '已终止' ? '终止理由' : modeOf(doc) === 'research' ? '判断依据' : '想法与说明'}</h3><p>${esc(n.reason)}</p>`;
     if (n.next && !n.frozen) extra += '<h3>下一步</h3><p>' + esc(n.next) + '</p>';
     if (pendingQuestion(i))
@@ -1069,7 +1092,8 @@
     const log = hist.filter((e) => !e.thread || e.answer);
     extra +=
       '<h3>讨论与变更</h3>' +
-      (log.map((e) => entry(e, i)).join('') || '<p class="muted">还没有在这个节点进行讨论。</p>');
+      (log.map((e) => entry(e === reply ? { ...e, answer: '' } : e, i)).join('') ||
+        '<p class="muted">还没有在这个节点进行讨论。</p>');
     if (n.frozen) {
       let t = n;
       while (t.parent && items.get(t.parent).frozen) t = items.get(t.parent);
@@ -1425,7 +1449,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '5' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '6' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -1558,6 +1582,116 @@
       writing = false;
     }
   }
+  function channelUI() {
+    const waiting = !!channel.pending;
+    const label = waiting
+      ? channel.status
+      : channel.warning
+        ? '检查连接'
+        : channel.connected
+          ? '当前对话'
+          : '连接中';
+    $('provider').disabled = false;
+    $('provider').innerHTML = icon('chat') + '<span>' + esc(label) + '</span>' + icon('down');
+    $('provider').title = '当前 Codex 对话 · 查看同步设置';
+    $('send').disabled = !channel.connected || waiting || busy || items.get(selected)?.frozen;
+    $('send').title = waiting ? '已有问题在等待回复，点击左侧状态查看' : '发送到当前 Codex 对话';
+    $('send').setAttribute('aria-label', $('send').title);
+    $('addFile').hidden = false;
+    $('addFile').disabled = !!items.get(selected)?.frozen;
+    status();
+  }
+  function channelPanel() {
+    const target = channel.watch;
+    const label =
+      target === 'smart'
+        ? '自动识别同名主题'
+        : target === 'off'
+          ? '暂停自动收录'
+          : '下一轮 → ' + title(target);
+    let html =
+      '<div class="channel-card"><strong>' +
+      esc(channel.status) +
+      '</strong><p>' +
+      (channel.pending
+        ? '本次提问来自「' + esc(title(channel.anchor)) + '」。可以切换节点，回答会回到原处。'
+        : '节点问题将进入打开这张图的 Codex 对话。使用该对话的上下文、工具、额度和权限。') +
+      '</p></div>';
+    if (channel.warning) html += '<p class="err">' + esc(channel.warning) + '</p>';
+    if (channel.pending) {
+      html +=
+        '<p class="muted">对话忙时请等待当前轮结束。解除等待只停止导图跟踪，未撤回的消息仍可能在聊天中执行。</p>' +
+        '<div class="bar">' +
+        act('cancel-queue', '撤回排队消息', 'secondary') +
+        act('detach-queue', '解除等待', 'light') +
+        '</div>';
+    }
+    html +=
+      '<h3>聊天 → 导图</h3><p>' +
+      esc(label) +
+      '</p>' +
+      '<p class="muted">仅检查连接后这条对话的新问答。自动匹配唯一的完整节点名（至少四个字符）。也可以指定下一轮回答的归属。</p>' +
+      '<button class="item" data-act="capture-next">' +
+      icon('target') +
+      '<span>下一轮收进「' +
+      esc(cut(title(selected), 16)) +
+      '」</span></button>' +
+      '<button class="item" data-act="capture-smart">' +
+      icon('layers') +
+      '自动识别同名主题</button>' +
+      '<button class="item" data-act="capture-off">' +
+      icon('stop') +
+      '暂停自动收录</button>' +
+      '<p class="muted">暂停后仍会接收从导图发出的追问及明确要求写入的内容。</p>';
+    sheet('对话同步', html, act('hide', '完成', 'primary'));
+  }
+  async function updateConnection() {
+    if (!connected || checkChannel) return;
+    checkChannel = true;
+    try {
+      const response = await fetch('./connection', { cache: 'no-store' });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!busy && JSON.stringify(channel) !== JSON.stringify(data)) {
+        channel = data;
+        channelUI();
+      }
+    } catch {
+      channel = { ...channel, connected: false, warning: '本地连接中断。请在原对话重新打开导图。' };
+      channelUI();
+    } finally {
+      checkChannel = false;
+    }
+  }
+  async function enqueue(anchor, question, count, base) {
+    if (!channel.connected || channel.pending) return channelPanel();
+    if (!sessionStorage.getItem('tm-bound')) {
+      sheet(
+        '发送到当前对话',
+        '<p>问题会出现在打开本图的 Codex 对话里。若该对话正在工作，会先排队。</p>' +
+          '<div class="note">' +
+          esc(question) +
+          '</div>' +
+          '<p class="muted">共享该对话的上下文和权限。当前节点与上级的附件会在本地准备副本，可供读取。按需联网及生成文件，使用你的 Codex 额度。</p>',
+        act('hide', '取消') + act('confirm-bound', '发送到当前对话', 'primary'),
+      );
+      return;
+    }
+    busy = true;
+    channelUI();
+    try {
+      channel = await post({ action: 'queue', anchor, question, count, base });
+      if (!channel.warning && selected === anchor && $('input').value.trim() === question) {
+        drafts.delete(anchor);
+        $('input').value = '';
+        resetComposer();
+      }
+      toast(channel.warning || '已送入当前对话 · 回答后自动写回', channelPanel, '查看状态');
+    } finally {
+      busy = false;
+      select(selected);
+    }
+  }
   async function ask() {
     if (busy || items.get(selected).frozen) return;
     const question = $('input').value.trim(),
@@ -1572,6 +1706,7 @@
       $('sheet').dataset.rev = base;
       return submit({ action: 'followup', question, anchor });
     }
+    if (connected) return enqueue(anchor, question, count, base);
     if (!sessionStorage.getItem('tm-send')) {
       sheet(
         '使用 Codex 提问',
@@ -1651,6 +1786,7 @@
   async function poll() {
     if (!live) return;
     try {
+      if (connected) void updateConnection();
       const r = await fetch('./data', { headers: tag ? { 'If-None-Match': tag } : {} });
       if (r.status === 304) {
         status();
@@ -1667,7 +1803,21 @@
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
           focus = e.anchor;
         draw();
-        toast('已同步 · ' + cut(e.summary, 26));
+        const target = owner(e);
+        if (connected && e.syncId && items.has(target)) {
+          if (selected === e.anchor && $('sheet').hidden && !$('input').value.trim() && e.thread)
+            locate(target);
+          toast(
+            '已回写 · ' + cut(title(target), 18),
+            () => {
+              if (items.has(target)) {
+                locate(target);
+                details();
+              }
+            },
+            '查看回答',
+          );
+        } else toast('已同步 · ' + cut(e.summary, 26));
       }
       status();
     } catch {
@@ -2194,6 +2344,40 @@
       case 'add':
         addPanel();
         break;
+      case 'confirm-bound':
+        sessionStorage.setItem('tm-bound', '1');
+        $('sheet').hidden = true;
+        document.body.classList.remove('inspect');
+        await ask();
+        break;
+      case 'capture-off':
+      case 'capture-next':
+      case 'capture-smart':
+      case 'cancel-queue':
+      case 'detach-queue': {
+        const name = a.split('-')[0];
+        if (
+          name === 'detach' &&
+          !window.confirm('停止跟踪本次追问？已发送的问题仍可能在当前对话中执行。')
+        )
+          break;
+        channel = await post({
+          action: name,
+          base: doc.events.length,
+          request: channel.pending,
+          target: a === 'capture-next' ? selected : a === 'capture-off' ? 'off' : 'smart',
+        });
+        channelUI();
+        hide();
+        toast(
+          name === 'capture'
+            ? '已更新聊天收录设置'
+            : name === 'cancel'
+              ? '排队消息已撤回'
+              : '已解除等待',
+        );
+        break;
+      }
       case 'confirm':
         sessionStorage.setItem('tm-send', '1');
         $('sheet').hidden = true;
@@ -2365,6 +2549,7 @@
   $('send').onclick = () => ask().catch(fail);
   $('add').onclick = () => quickAsk(selected);
   if (!live) $('provider').onclick = () => addPanel(true);
+  if (connected) $('provider').onclick = channelPanel;
   $('input').oninput = (e) => {
     drafts.set(selected, e.target.value);
     e.target.style.height = 'auto';
