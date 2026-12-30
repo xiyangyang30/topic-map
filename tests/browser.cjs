@@ -62,6 +62,34 @@ const cli = (...args) =>
     await screenshot('narrow');
     assert.equal(await p.locator('.node').count(), 6);
     await checkShortPanel('short');
+    const toggle = p.locator('[data-id="voices"] .fold');
+    const initialRev = cli('show', 'demo').revision;
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await p.locator('[data-id="small"] .fold').count(), 0);
+    assert.ok(
+      await toggle.evaluate((btn) => {
+        const parent = btn.closest('.node').getBoundingClientRect(),
+          pos = btn.getBoundingClientRect();
+        return (
+          Math.abs(pos.left + pos.width / 2 - parent.left) < 9 &&
+          Math.abs(pos.top + pos.height / 2 - parent.top) < 9
+        );
+      }),
+    );
+    await toggle.click();
+    assert.equal(await p.locator('.node').count(), 8);
+    assert.ok(await p.locator('#sheet').isHidden());
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    await toggle.press('Space');
+    assert.equal(await p.locator('.node').count(), 6);
+    assert.ok(await toggle.evaluate((btn) => btn === document.activeElement));
+    await toggle.press('Enter');
+    await click('.root .fold');
+    assert.equal(await p.locator('.node').count(), 1);
+    await click('.root .fold');
+    assert.equal(await p.locator('.node').count(), 8);
+    await toggle.click();
+    assert.equal(cli('show', 'demo').revision, initialRev);
     await click('[data-id="voices"]');
     await batch();
     await input('#branches', '1. 类别甲\n2. 类别乙\n3. 类别丙\n4. 类别丁\n5. 类别戊');
@@ -87,6 +115,17 @@ const cli = (...args) =>
     await p.waitForTimeout(200);
     await screenshot('wide');
     assert.equal(await p.locator('.node').count(), 16);
+    for (const layout of ['wide', 'down']) {
+      if (layout === 'down') await click('#allMode');
+      await toggle.click();
+      assert.equal(await p.locator('.node').count(), 9);
+      await toggle.click();
+      assert.equal(await p.locator('.node').count(), 16);
+      await p.locator('[data-id="voices"]').click({ button: 'right' });
+      assert.equal(await p.locator('#sheet [data-act="fold"],#sheet .entry [data-go]').count(), 0);
+      assert.doesNotMatch(await p.locator('#sheet').innerText(), /子方向|关联方向/);
+      await p.keyboard.press('Escape');
+    }
     const trial = await fetch(url + 'write', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -275,6 +314,34 @@ const cli = (...args) =>
     );
     await click('#sheet [data-act="hide"]');
     await click('#provider');
+    await input(
+      '#reply',
+      [
+        '## 五个方向',
+        '1. **现场录音**：周末',
+        '2. 聊唱片',
+        '3. 即兴演奏',
+        '4. 节奏练习',
+        '5. 音色猜谜',
+        '    - 先找一段录音',
+        '6. 现场录音！',
+        '## 注意事项',
+        '- 别忘了预约',
+        '## 参考资料',
+        '- 另附清单',
+      ].join('\n'),
+    );
+    await click('[data-act="parse"]');
+    assert.equal(
+      await p.locator('#branches').inputValue(),
+      '现场录音\n聊唱片\n即兴演奏\n节奏练习\n音色猜谜',
+    );
+    await input(
+      '#reply',
+      '## 背景\n仅供参考\n## 方案一：街头录音\n## 方案二：圆桌讨论\n## 检索限制\n### 补充材料',
+    );
+    await click('[data-act="parse"]');
+    assert.equal(await p.locator('#branches').inputValue(), '街头录音\n圆桌讨论');
     await input('#reply', '这只是对刚才那个问题多补充一句。');
     await click('[data-act="parse"]');
     assert.equal(await p.locator('#branches').inputValue(), '');
@@ -348,6 +415,7 @@ const cli = (...args) =>
     }
     await press('.node.root');
     assert.ok((await fresh.locator('#sheet').innerText()).includes('有没有适合我们'));
+    assert.equal(await fresh.locator('#sheet .entry [data-go]').count(), 0);
     await fresh.keyboard.press('Escape');
     await press('#menu');
     await fresh.locator('[data-group="view"]').hover();

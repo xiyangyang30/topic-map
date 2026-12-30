@@ -118,11 +118,12 @@ def save_reply(key, job, payload, outputs=None):
         return done
     count = job["count"]
     branches = [] if count == "0" else payload.get("branches", [])
-    c.require(isinstance(branches, list), "请检查分支格式")
-    nested = count == "followup" or (count == "auto" and len(branches) < 2)
 
     def build(doc, nodes):
         c.require(snapshot(doc, anchor) == job["target"], "原节点层级有变动，请核对后再回写。")
+        nearby = c.nearby_titles(nodes, anchor, doc["title"])
+        options = c.suggested_branches(branches, nearby, answer)
+        nested = count == "followup" or (count == "auto" and len(options) < 2)
         if nested:
             event = c.followup_event(
                 nodes,
@@ -131,7 +132,7 @@ def save_reply(key, job, payload, outputs=None):
                 answer,
                 payload.get("title", ""),
                 outputs,
-                branches if len(branches) >= 2 else [],
+                options if len(options) >= 2 else [],
             )
             node = event["changes"][0]
             if payload.get("resolved") is True:
@@ -143,7 +144,7 @@ def save_reply(key, job, payload, outputs=None):
             if c.nonempty(payload.get("next")):
                 node["next"] = payload["next"]
         else:
-            event = c.branch_event(nodes, anchor, branches, question, answer, outputs=outputs)
+            event = c.branch_event(nodes, anchor, options, question, answer, outputs=outputs)
         event.update(syncId=token, stage="当前对话" if not job.get("chat") else "聊天同步")
         return event
 
@@ -192,18 +193,30 @@ def pair(turn):
 
 def infer(answer, count):
     """Conservative fallback for completed turns with no structured response."""
-    if count == "0":
+    if count in ("0", "auto", "followup"):
         return []
-    rows = re.findall(r"(?m)^\s*(?:#{2,4}\s+|(?:\d{1,2}[.、)]|[-*])\s+\*\*)(.+?)\s*$", answer)
     branches = []
-    for row in rows:
-        label = re.split(r"\*\*|[：:]", row, 1)[0].strip("#* \t")
-        label = re.sub(r"^\d+[.、)]\s*", "", label)
-        if 1 < len(label) < 45 and label not in branches:
+    skip, fence = 0, ""
+    for line in answer.splitlines():
+        row = line.strip()
+        if row.startswith(("```", "~~~")):
+            if not fence or row.startswith(fence):
+                fence = "" if fence else row[:3]
+            continue
+        m = re.match(r"^(?:(#{1,6})\s+|(?:\d{1,2}[.、)]|[-*])\s+\*\*)(.+)", row)
+        if fence or not m:
+            continue
+        level = len(m[1] or "")
+        if skip and (not level or level > skip):
+            continue
+        label = re.sub(r"^\d+[.、)]\s*", "", m[2].lstrip("* "))
+        label = re.sub(c.OPTION_PREFIX, "", label, flags=re.IGNORECASE)
+        label = re.split(r"\*\*|[：:]", label, maxsplit=1)[0].strip("#* \t")
+        skip = level if c.heading_kind(label) == "note" else 0
+        if 1 < len(label) < 45:
             branches.append(label)
-    if count in ("auto", "followup"):
-        return []
-    return branches if len(branches) == int(count) else []
+    options = c.suggested_branches(branches)
+    return options if len(options) == int(count) else []
 
 
 def excluded(question):
@@ -222,6 +235,14 @@ def excluded(question):
 def match_topic(doc, question):
     """No keyword match means no passive recording; structured skill writes take precedence."""
     if excluded(question):
+        return None
+    # A title quoted while changing the map UI is not a follow-up on that topic.
+    if re.search(r"节点|导图|topic[ -]?map", question, re.IGNORECASE) and re.search(
+        r"详情页?|折叠|展开键|按钮|界面|布局|菜单|侧边栏|预览|配色|字体|同步功能|UI\b|"
+        r"生成.{0,8}准确率|整理.{0,8}准确率|生成错|出现得莫名|sidebar|toolbar|button|collapse",
+        question,
+        re.IGNORECASE,
+    ):
         return None
     candidates = []
     for i, n in c.materialize(doc).items():

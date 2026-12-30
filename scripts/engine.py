@@ -22,18 +22,22 @@ def context(doc, anchor):
         n = nodes[i]
         path.append({k: n[k][:640] for k in ("label", "reason", "state", "next")})
         i = c.parent(n)
-    turns = [
-        {"q": e["question"][:1000], "a": e["answer"][:2400]}
-        for e in c.timeline(doc)[0]
-        if c.owner(e) == anchor and e.get("answer")
-    ][-5:]
+    turns, notes = [], []
+    for e in c.timeline(doc)[0]:
+        if c.owner(e) != anchor or not e.get("answer"):
+            continue
+        if e.get("retrospective"):
+            notes.append(e["answer"][:1600])
+        else:
+            turns.append({"q": e["question"][:1000], "a": e["answer"][:2400]})
     return dict(
         topic=doc["title"],
         **c.settings(doc),
         guidance=c.MODES[nodes.mode]["guidance"],
         group=i[1:],
         path=path[::-1][-12:],
-        conversation=turns,
+        conversation=turns[-5:],
+        retrospective_notes=notes[-5:],
         artifacts=c.output_index(doc).get(anchor, [])[-16:],
         existing=[n["label"] for n in nodes.values() if c.parent(n) == anchor][:70],
     )
@@ -83,7 +87,10 @@ def schema():
         answer=string,
         title=string,
         files={"type": "array", "items": obj(name=string, content=string)},
-        branches={"type": "array", "items": obj(label=string, reason=string, next=string)},
+        branches={
+            "type": "array",
+            "items": obj(label=string, reason=string, next=string, excerpt=string),
+        },
     )
 
 
@@ -99,8 +106,9 @@ title 用用户追问的核心内容生成清晰具体的短标题，中文以 4
 只有用户要求交付文件时才生成 files，否则返回空数组。允许使用 .docx .xlsx .md .py .csv .tsv .json .r .txt .sql。name 只填简短文件名。content 填完整内容，不加代码围栏。docx 用首行标题及换行分段的纯文本，xlsx 用含表头的制表符分列文本，不填二进制或公式。应用会打包供下载。不要伪造文件路径和下载链接。上下文里的文件名只供参考，你没有读取其内容。
 branches 只放这次回答中新提出且可以独立继续聊的点子、选项、主题、假设、路线或子任务。同一回答提出五个独立方向就放五个同级对象。
 例如五种故事结局是五条分支，为一个结局改写五句话通常不分支。解释概念、补充细节、比较现有选项、总结或确认决定通常只回答。
-不要按轮次或段落逐条拆分，不要重复 context.existing 已有的方向。与当前分支无关的话题不要混入。
-每项 label 为简短具体的标题，reason 描述独特之处或内容，next 可给一句贴切的追问或行动，没有必要时填空字符串。
+每一项必须能在本次 answer 中找到对应的具体内容。把限定条件、风险、检索范围、来源、附件、步骤和下一步留在说明里。不能将段落标题、临时归类或自己补写的追问当作用户提出的方向。无法确定时保留原答，少建节点。
+不要重复当前方向或 context.existing 已有的方向。与当前分支无关的话题不要混入。retrospective_notes 是整理笔记，不能当作用户原话或决定。
+每项 label 为简短具体的标题，excerpt 逐字摘取 answer 中直接提出这个方向的一小段原文，reason 描述独特之处或内容，next 可给一句贴切的追问或行动，没有必要时填空字符串。
 branch_count 为 auto 时按内容决定。followup 代表独立追问，在回答明确包含两个或更多可独立展开的选项时，把选项作为追问下面的同级方向，否则 branches 留空。0 时只回答。其他数字按指定数量给出不同的新方向，答案和分支保持一致。
 """ + c.encode({"context": ctx, "question": question, "branch_count": count})
     with tempfile.TemporaryDirectory(prefix="topic-map-") as tmp:
@@ -146,6 +154,13 @@ branch_count 为 auto 时按内容决定。followup 代表独立追问，在回�
     c.require(
         c.nonempty(result.get("answer")) and isinstance(result.get("branches"), list),
         "模型的回答格式有误",
+    )
+    nearby = [
+        ctx["path"][-1]["label"] if ctx["path"] else ctx["group"] or ctx["topic"],
+        *ctx["existing"],
+    ]
+    result["branches"] = c.suggested_branches(
+        result["branches"], nearby, result["answer"], require_excerpt=True
     )
     if count == "0" or (count == "followup" and len(result["branches"]) < 2):
         result["branches"] = []

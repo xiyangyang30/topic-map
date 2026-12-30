@@ -405,6 +405,33 @@ body[data-mode='demo'] #repo {
 .node.frozen b {
   text-decoration: line-through;
 }
+.node .fold {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color) 33%, #ebe8df);
+  background: #fffefa;
+  box-shadow: 0 2px 5px #1c413415;
+  color: var(--color);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.node .fold svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.3;
+}
+.node .fold:hover,
+.node .fold:focus-visible {
+  background: var(--color);
+  border-color: #fffefa;
+  color: #fffefa;
+}
 .node .quick {
   position: absolute;
   right: -9px;
@@ -1035,6 +1062,17 @@ a.artifact .ext {
 }
 .primary.red:hover:not(:disabled) {
   background: #862e26;
+}
+.older {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.older summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 13px 0;
 }
 .entry {
   border-top: 1px solid var(--line);

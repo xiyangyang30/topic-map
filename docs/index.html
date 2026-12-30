@@ -410,6 +410,33 @@ body[data-mode='demo'] #repo {
 .node.frozen b {
   text-decoration: line-through;
 }
+.node .fold {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color) 33%, #ebe8df);
+  background: #fffefa;
+  box-shadow: 0 2px 5px #1c413415;
+  color: var(--color);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.node .fold svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.3;
+}
+.node .fold:hover,
+.node .fold:focus-visible {
+  background: var(--color);
+  border-color: #fffefa;
+  color: #fffefa;
+}
 .node .quick {
   position: absolute;
   right: -9px;
@@ -1040,6 +1067,17 @@ a.artifact .ext {
 }
 .primary.red:hover:not(:disabled) {
   background: #862e26;
+}
+.older {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.older summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 13px 0;
 }
 .entry {
   border-top: 1px solid var(--line);
@@ -1796,6 +1834,7 @@ input[type='radio'] {
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
 <script type="application/json" id="modes">{"general":{"label":"自由探索","icon":"compass","guidance":"跟随当下的话题和说话风格。允许具体问题、模糊想法和假设，保留不同视角，不强求结论。只有能分别继续聊的想法才分支。","example":"给自己留一个没有安排的周末","background":"只有两天，想找一点新鲜感，也想留出独处的时间。","ideas":["坐公交去陌生街区","在家办迷你影展","学做一道家乡菜","带相机散步","留半天彻底放空"],"prompt":"想从哪个角度开始聊？","reasons":["已经聊清楚了","想换个方向","与其他分支重复","不符合当前目标","条件不合适"]},"creative":{"label":"创意构思","icon":"star","guidance":"提出风格、视角或情节有实质差异的构思，给出可以想象的细节。叙事、设计和文案中的虚构内容可以自由创作。润色一个版本时留在原节点。","example":"一个只在雨天营业的书店","background":"构思一篇温暖又有点奇怪的短篇小说，读者是成年人。","ideas":["只卖未写完的书","书中夹着未来的信","店主收集雨声","借走一本就忘记一件事","最后一位客人是晴天"],"prompt":"换个视角，或者展开一段情节…","reasons":["和想要的风格不符","与其他构思太相似","已经选了其他版本","这个想法已用完","实现难度太高"]},"decision":{"label":"选择比较","icon":"bars","guidance":"围绕用户在意的条件比较备选项。分清偏好、事实和未知信息。比较现有方案时沿用已有节点，不要替用户决定。","example":"搬家时选哪种通勤方式？","background":"单程尽量在四十分钟以内，希望保留早晨的自由时间。","ideas":["地铁直达","骑车接驳","步行到办公室","拼车通勤"],"prompt":"你最在乎什么？先比较哪些选择？","reasons":["已有更合适的选择","超出预算","时间不合适","不满足必要条件","风险或代价太高"]},"learning":{"label":"学习理解","icon":"layers","guidance":"从用户已掌握的内容出发，用直观例子解释，区分概念、误区和待追问的问题。一个解释的步骤不是多条学习路径。","example":"零基础怎么学会听爵士乐？","background":"不识谱，每天能听十五分钟，想先从听感入手。","ideas":["听辨乐器","跟着节奏打拍子","听懂即兴","比较不同风格"],"prompt":"想先弄懂哪个概念，或看个例子？","reasons":["已经理解","现在太难","已有更好的材料","超出学习目标","内容重复"]},"planning":{"label":"行动规划","icon":"route","guidance":"结合时间、预算、依赖和参与者，拆出可分别推进的任务或备选方案。单一路线的先后步骤可留在回答中，除非用户要求拆成任务。","example":"策划一场朋友间的周末野餐","background":"六个人，预算三百元，有一位素食者。需要雨天备选方案。","ideas":["地点和交通","菜单与采购","游戏和分工","雨天备选"],"prompt":"下一步做什么？有哪些条件需要考虑？","reasons":["任务已完成","计划发生变化","时间或资源不足","和其他任务合并","不再需要"]},"research":{"label":"研究选题","icon":"target","guidance":"结合研究问题、证据边界、数据可用性与可行性。区分候选假设、用户决定、助手建议和有依据的排除。未检出不能证明首创，不声称完成没有做过的检索。","example":"街区环境与步行体验","background":"先讨论值得研究的问题，再看有哪些可用数据。","ideas":["通勤路线","遮阴与热舒适","路口等待时间","夜间照明","街角公共空间"],"prompt":"想查清哪些证据、研究空白或可行性问题？","reasons":["已有充分研究","数据不可得","样本或事件不足","研究意义有限","超出当前范围"]}}</script>
+<script type="application/json" id="headings">{"note":"^(?:摘要|引言|背景(?:介绍|说明)?|说明|补充说明|小结|总结|结论(?:与建议)?|主要结论|(?:检索|查新|研究|证据|适用|搜索|方法)(?:的)?(?:范围|边界|说明|限制|局限性?|策略)|注意事项|风险提示|局限性?|免责声明|参考(?:文献|资料|来源|链接)?|来源|资料来源|附件(?:与链接)?|文件与链接|下一步(?:建议|计划)?|操作步骤|使用说明|整理笔记|summary|conclusions?|limitations?|references?|sources?|notes?|caveats?|next steps?|instructions?|background|appendix|disclaimer)$","list":"^(?:(?:以下|推荐的?)?(?:[一二三四五六七八九十0-9]+\\s*[个种条项]?\\s*)?(?:候选|可选|可行|备选|探索|建议|推荐|研究|选题|不同|新的?)?(?:方向|选题|路线|选项|方案|思路|点子|创意|候选结局)(?:列表|清单|汇总)?|(?:\\d+ )?(?:(?:possible|new|alternative) )?(?:options|ideas|directions|alternatives))$","prefix":"^(?:(?:方向|选题|方案|选项|路线|思路|点子|创意|option|idea|plan)\\s*(?:[一二三四五六七八九十0-9]{1,3}|[A-Za-z]))\\s*(?:[：:、.．]|[—–-]\\s*)\\s*"}</script>
 <script type="application/json" id="seed">{"schema":1,"title":"和朋友做一档怎样的播客？","mode":"creative","background":"两位朋友，想在周末用手机录一期十五分钟的节目。喜欢有画面感、能让人会心一笑的日常故事。","events":[{"summary":"从一个念头聊出五种不同的节目。","stage":"一起构思","recorded":"2026-01-01T10:00:00Z","anchor":"@","artifacts":[{"name":"五种节目的试录清单.csv","data":"77u/6IqC55uu5pa55ZCRLOW8gOWcuuWjsOmfsyznrKzkuIDlj6Xmj5Dpl64s6K+V5b2V5pe26ZW/CuS6pOaNouS6uueUn+S4gOWkqSzmuIXml6nnmoTpl7npk4Ms56ys5LiA5qyh54Wn552A5a+55pa555qE5Lmg5oOv6LW35bqK77yM5ZOq5LiA5q2l5pyA6Zq+77yfLDMg5YiG6ZKfCuWfjuW4guWjsOmfs+WcsOWbvizljbfluJjpl6jmi4notbcs6Zet5LiK55y8552b77yM5L2g5oCO5LmI5ZCs5Ye66L+Z6YeM5piv6I+c5Zy677yfLDIg5YiG6ZKfCuW+ruWwj+eahOesrOS4gOasoSzmjInkuIvlvZXpn7PplK4s5ZOq5Lu25bCP5LqL6Iez5LuK6L+Y6K6w5b6X56ys5LiA5qyh5YGa55qE5oSf6KeJ77yfLDMg5YiG6ZKfCuaXp+eJqeadpeS/oSznurjlvKDnv7vliqgs5aaC5p6c6L+Z5Lu25pen5Lic6KW/6IO95YaZ5L+h77yM5a6D5pyA5oOz5o+Q6YaS5L2g5LuA5LmI77yfLDQg5YiG6ZKfCuW5s+ihjOS6uueUnyzliJfovabliLDnq5ks6YKj5aSp5aaC5p6c5rKh5pyJ5LiK6L2m77yM5L2g5Lya55WZ5Zyo5ZOq5bqn5Z+O77yfLDMg5YiG6ZKfCg=="}],"question":"有没有适合我们两个人试录的节目形式？给五个不同的点子。","answer":"1. 交换人生一天：两位朋友互换一天的日常，晚上各讲一件没想到的小事。\n2. 城市声音地图：每期从一段日常录音出发，拼出一座城市的性格。\n3. 微小的第一次：从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。\n4. 旧物来信：让一个熟悉的物件用第一人称讲述它和主人的故事。\n5. 平行人生：把一个曾经的决定反过来，想象故事可能走向哪里。","changes":[{"id":"swap","label":"交换人生一天","reason":"两位朋友互换一天的日常，晚上各讲一件没想到的小事。","next":"试着交换一次周末的早晨。","group":"播客构思","parent":"@","source":"助手建议","state":"优先考虑"},{"id":"voices","label":"城市声音地图","reason":"每期从一段日常录音出发，拼出一座城市的性格。","next":"有哪些声音让你一听就想起某个地方？","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"small","label":"微小的第一次","reason":"从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。","next":"各写下三件近期第一次尝试的事。","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"objects","label":"旧物来信","reason":"让一个熟悉的物件用第一人称讲述它和主人的故事。","next":"挑一件你用得最久的东西。","group":"播客构思","parent":"@","source":"助手建议","state":"暂缓"},{"id":"parallel","label":"平行人生","reason":"把一个曾经的决定反过来，想象故事可能走向哪里。","next":"我们可以从哪个分岔口开始？","group":"播客构思","parent":"@","source":"助手建议","state":"进行中"}]},{"summary":"给其中三种形式补上可以试录的第一期。","stage":"延伸构思","recorded":"2026-01-01T10:10:00Z","changes":[{"id":"morning","label":"互换早晨","reason":"交换彼此的晨间习惯，听听对方最不适应哪个瞬间。","next":"先写下平常起床后的三个动作。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"hobby","label":"互换爱好","reason":"教对方一件自己喜欢的事。","next":"先用各自已有的工具试一轮。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"market","label":"清晨的菜场","reason":"从清晨卷帘门升起的声音，听到最后一家摊位收摊。","next":"试着描述三种最容易认出的声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"优先考虑"},{"id":"station","label":"末班车到站","reason":"让报站、关门与脚步声串起一个夜晚。","next":"先想好故事结束时要留下什么声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"待探索"},{"id":"city","label":"留在另一座城","reason":"假如当时没有离开，我们现在会过怎样的生活？","next":"用想象中的一张明信片开头。","group":"播客构思","parent":"parallel","source":"助手建议","state":"待探索"}]}]}</script>
 <script>'use strict';
 
@@ -3064,6 +3103,8 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
     stats,
     edits,
     closed = new Set(),
+    // Focus mode starts one level deep, full maps start fully expanded.
+    opened = new Set([R]),
     drafts = new Map(),
     undoReply = null;
   let camera = { x: 0, y: 0, z: 1 },
@@ -3323,7 +3364,8 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       while (!map.has(id)) id = items?.get(id)?.parent || R;
       return id;
     };
-    focus = nearest(focus);
+    if (!map.has(focus)) focusOn(nearest(focus));
+    for (const set of [closed, opened]) for (const k of set) if (!map.has(k)) set.delete(k);
     selected = nearest(selected);
     finder?.invalidate();
     doc = d;
@@ -3355,13 +3397,50 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
     const shift = offsets.get(view + '|' + focus + '|' + id) || [0, 0];
     positions.set(id, { x: x + shift[0], y: y + shift[1], w, h, kind, compact });
   }
+  function focusOn(id) {
+    focus = id;
+    opened.clear();
+    opened.add(id);
+  }
+  function isExpanded(id) {
+    return view === 'branch' ? opened.has(id) : !closed.has(id);
+  }
+  function toggleChildren(id, keyboard) {
+    const before = positions.get(id);
+    const set = view === 'branch' ? opened : closed;
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    // Preserve drafts but never leave the composer addressed to an invisible descendant.
+    if (!isExpanded(id)) {
+      for (let p = items.get(selected)?.parent; p; p = items.get(p)?.parent) {
+        if (p === id) {
+          if (!$('sheet').hidden) hide();
+          select(id);
+          break;
+        }
+      }
+    }
+    const pinned = view !== 'branch' && camera.z > fitScale * 1.01;
+    draw(!pinned);
+    if (pinned) {
+      const after = positions.get(id);
+      camera.x += (before.x - after.x) * camera.z;
+      camera.y += (before.y - after.y) * camera.z;
+      transform();
+    }
+    if (keyboard)
+      Array.from($('nodes').children)
+        .find((el) => el.dataset.id === id)
+        ?.querySelector('.fold')
+        ?.focus({ preventScroll: true });
+  }
   function tree(id, flow) {
     const dense = items.size > 17 && !flow && stage.clientWidth >= 850;
     const width = dense ? 252 : flow ? 192 : 195,
       height = dense ? 59 : 86;
     function measure(i) {
-      const n = items.get(i),
-        kids = closed.has(i) ? [] : n.kids.map(measure);
+      const all = items.get(i).kids.map(measure);
+      const kids = isExpanded(i) ? all : [];
       const span = kids.length
         ? kids.reduce((s, k) => s + k.span, 0)
         : flow
@@ -3369,7 +3448,9 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
           : dense
             ? 74
             : height + 23;
-      return { i, kids, span };
+      // Balance by the complete tree so folding one branch never swaps other sides.
+      const weight = all.reduce((sum, k) => sum + k.weight, 0) || 1;
+      return { i, kids, span, weight };
     }
     function place(o, left, depth, side) {
       const mid = left + o.span / 2;
@@ -3394,13 +3475,15 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       box(id, 0, 0, 222, 100, 'core');
       const lanes = [[], []],
         sizes = [0, 0];
-      [...t.kids]
-        .sort((a, b) => b.span - a.span)
-        .forEach((o) => {
-          const j = sizes[0] <= sizes[1] ? 0 : 1;
-          lanes[j].push(o);
-          sizes[j] += o.span;
-        });
+      const weights = [0, 0],
+        order = [...t.kids];
+      if (view !== 'branch') order.sort((a, b) => b.weight - a.weight);
+      order.forEach((o, index) => {
+        const j = view === 'branch' ? index % 2 : weights[0] <= weights[1] ? 0 : 1;
+        weights[j] += o.weight;
+        lanes[j].push(o);
+        sizes[j] += o.span;
+      });
       lanes.forEach((lane) => lane.sort((a, b) => t.kids.indexOf(a) - t.kids.indexOf(b)));
       lanes.forEach((lane, j) => {
         let top = -sizes[j] / 2;
@@ -3412,10 +3495,38 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       });
     }
   }
+  // Use four short stacks around the centre instead of squeezing many columns into a sidebar.
+  function compactBranches(id, list) {
+    box(id, 0, 0, 204, 90, 'core', true);
+    const stacks = [0, 0, 0, 0];
+    function size(i) {
+      return 1 + (opened.has(i) ? items.get(i).kids.reduce((total, k) => total + size(k), 0) : 0);
+    }
+    function stack(i, parent, lane, depth) {
+      const side = lane % 2 ? 1 : -1,
+        direction = lane < 2 ? -1 : 1;
+      const y = direction * (109 + stacks[lane]++ * 89);
+      box(i, side * (103 + depth * 27), y, 165, 71, real(i) ? 'leaf' : 'group', true);
+      edges.push([parent, i, depth ? 'twig' : 'elbow']);
+      if (opened.has(i)) for (const child of items.get(i).kids) stack(child, i, lane, depth + 1);
+    }
+    // Keep every sibling on its usual side. Fill the shorter stack first.
+    list
+      .map((i, index) => ({ i, side: index % 2, count: size(i) }))
+      .sort((a, b) => b.count - a.count)
+      .forEach(({ i, side }) =>
+        stack(i, id, stacks[side] <= stacks[side + 2] ? side : side + 2, 0),
+      );
+  }
   function fan(id) {
     const narrow = stage.clientWidth < 700,
       n = items.get(id),
-      list = n.kids;
+      list = isExpanded(id) ? n.kids : [];
+    if (list.some((k) => opened.has(k) && items.get(k).kids.length)) {
+      if (narrow) compactBranches(id, list);
+      else tree(id, false);
+      return;
+    }
     // A short sidebar has space beside the centre. Use it before shrinking the labels.
     if (narrow && list.length >= 4 && list.length <= 8) {
       const r = room();
@@ -3500,7 +3611,8 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
           X -= (b.w / 2) * s;
           const m = (X - x) * 0.48;
           p = `M ${x} ${y} C ${x + m} ${y} ${X - m} ${Y} ${X} ${Y}`;
-        } else if (dir === 'elbow') {
+        } else if (dir === 'elbow' || dir === 'twig') {
+          if (dir === 'twig') x -= (a.w / 2 - 10) * s;
           y += (a.h / 2) * t;
           X -= (b.w / 2) * s;
           p = `M ${x} ${y} V ${Y - t * 17} Q ${x} ${Y} ${x + s * 17} ${Y} H ${X}`;
@@ -3532,6 +3644,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
     document.documentElement.style.setProperty('--bottom', $('dock').offsetHeight + 21 + 'px');
     return { w: stage.clientWidth, h: Math.max(105, stage.clientHeight - top - bottom), top };
   }
+  let fitScale = 1;
   function fit() {
     const a = [...positions.values()],
       r = room();
@@ -3543,10 +3656,11 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       0.045,
       Math.min(
         (r.w - 32) / (maxX - minX),
-        (r.h - 16) / (maxY - minY),
+        (r.h - 26) / (maxY - minY),
         stage.clientWidth < 700 ? 1.06 : 1.16,
       ),
     );
+    fitScale = z;
     camera = {
       x: r.w / 2 - ((minX + maxX) * z) / 2,
       y: r.top + r.h / 2 - ((minY + maxY) * z) / 2,
@@ -3578,11 +3692,14 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       'aria-label',
       n.label + (n.state ? '，' + n.state : '') + '，' + n.kids.length + ' 个下级方向',
     );
-    element.title = n.label + ' · ' + (n.kids.length ? '点击展开，拖动调整位置' : '点击查看详情');
+    element.title =
+      n.label +
+      ' · ' +
+      (view === 'branch' && id !== focus && n.kids.length
+        ? '点击聚焦，拖动调整位置'
+        : '点击查看详情');
     element.style.cssText = `--color:${n.color};--dot:${states[n.state] || n.color};left:${b.x - b.w / 2}px;top:${b.y - b.h / 2}px;width:${b.w}px;height:${b.h}px`;
-    const badge = n.kids.length
-      ? `<i class="badge">${closed.has(id) ? '+' : ''}${n.kids.length}</i>`
-      : '';
+    const badge = n.kids.length ? `<i class="badge">${n.kids.length}</i>` : '';
     if (b.kind === 'core') {
       element.innerHTML = `<div class="over">${icon('target')}${id === R ? '中心话题' : n.state || '当前分支'} · ${n.kids.length} 个分支</div><b>${esc(n.label)}</b>`;
     } else if (b.kind === 'group') {
@@ -3610,9 +3727,21 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
           : '';
       element.innerHTML = `<div class="topic">${number}<b>${esc(n.label)}</b></div><div class="meta"><span class="dot"></span>${esc(n.state)}${badge}</div>`;
     }
+    if (n.kids.length) {
+      const expanded = isExpanded(id);
+      const text =
+        (expanded ? '折叠' : '展开') + '「' + n.label + '」的 ' + n.kids.length + ' 个分支';
+      element.innerHTML += `<button type="button" class="fold" title="${esc(text)}" aria-label="${esc(text)}" aria-expanded="${expanded}">${icon(expanded ? 'minus' : 'plus')}</button>`;
+    }
     if (!n.frozen)
       element.innerHTML += `<button class="quick" title="追问并自动命名" aria-label="在此节点追问">${icon('chat')}</button>`;
     element.onclick = (e) => {
+      if (e.target.closest('.fold')) {
+        e.stopPropagation();
+        $('popup').hidden = true;
+        toggleChildren(id, e.detail === 0);
+        return;
+      }
       if (moved) return;
       if (e.target.closest('.quick')) {
         quickAsk(id);
@@ -3751,7 +3880,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
   function jump(id, mode = 'branch') {
     hide();
     view = mode;
-    focus = mode === 'branch' ? id : R;
+    focusOn(mode === 'branch' ? id : R);
     select(id);
     draw();
   }
@@ -3812,21 +3941,25 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
     const direct = !id || owner(e) === id;
     const changed = e.changes.find((x) => x.id === id);
     const children = e.changes.filter((x) => x.id !== id);
-    const heading = direct ? e.question || e.summary : changed?.label || title(id);
+    const note = direct && e.retrospective && ['分支梳理', '整理笔记'].includes(e.stage);
+    const heading = note
+      ? id
+        ? ''
+        : title(owner(e))
+      : direct
+        ? e.question || e.summary
+        : changed?.label || title(id);
     const body = direct ? e.answer : changed?.reason;
     const stage = direct ? e.stage : '节点更新';
     return (
       '<article class="entry"><time>' +
       esc(e.recorded?.slice(0, 16).replace('T', ' ')) +
       ' · ' +
-      (e.retrospective ? '回溯 · ' : '') +
-      esc(stage) +
+      esc(note ? '整理笔记' : (e.retrospective ? '回顾摘要 · ' : '') + stage) +
       '</time>' +
-      '<strong>' +
-      esc(heading) +
-      '</strong>' +
+      (heading ? '<strong>' + esc(heading) + '</strong>' : '') +
       (body ? '<p>' + esc(body) + '</p>' : '') +
-      (direct ? children.map((x) => linkTo(x.id)).join('') : '') +
+      (!id ? children.map((x) => linkTo(x.id)).join('') : '') +
       '</article>'
     );
   }
@@ -4043,7 +4176,6 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         (!n.frozen ? act('attach', icon('clip') + '添加', 'light') : '') +
         '</div>' +
         outputs.map(outputRow).join('');
-    if (n.via?.length) extra += '<h3>关联方向</h3>' + n.via.map(linkTo).join('');
     if (i !== R && (!n.frozen || removable(n)))
       extra +=
         '<div class="bar">' +
@@ -4051,13 +4183,20 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         (!n.frozen ? act('stop', '终止方向', 'light') : '') +
         (removable(n) ? act('remove', icon('trash') + '删除分支', 'danger') : '') +
         '</div>';
-    if (n.kids.length)
-      extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
     const log = hist.filter((e) => !e.thread || e.answer);
-    extra +=
-      '<h3>讨论与变更</h3>' +
-      (log.map((e) => entry(e === reply ? { ...e, answer: '' } : e, i)).join('') ||
-        '<p class="muted">还没有在这个节点进行讨论。</p>');
+    if (log.length) {
+      const rows = log.map((e) => entry(e === reply ? { ...e, answer: '' } : e, i));
+      const notesOnly = log.every((e) => e.retrospective || !e.question);
+      if (!notesOnly) extra += '<h3>讨论与变更</h3>' + rows.shift();
+      if (rows.length) {
+        const caption = !notesOnly
+          ? '较早的记录'
+          : log.every((e) => e.retrospective)
+            ? '回顾与笔记'
+            : '讨论与变更';
+        extra += `<details class="older"><summary>${caption} · ${rows.length}</summary>${rows.join('')}</details>`;
+      }
+    }
     if (n.frozen) {
       let t = n;
       while (t.parent && items.get(t.parent).frozen) t = items.get(t.parent);
@@ -4067,8 +4206,6 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         act('ask', icon('chat') + '追问', 'primary') +
         act('add', '手动添加') +
         (n.kids.length ? act('enter', '聚焦') : '');
-    if (view !== 'branch' && n.kids.length)
-      actions += act('fold', closed.has(i) ? '展开' : '折叠', 'light');
     sheet('节点详情', extra, actions);
     bindFiles(outputs);
   }
@@ -4147,6 +4284,8 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
           panel.querySelectorAll('.entry')[log.indexOf(r.event)];
       }
       if (target) {
+        const older = target.closest('details');
+        if (older) older.open = true;
         target.classList.add('matchedItem');
         requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
       }
@@ -4375,24 +4514,89 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       ),
     ];
   }
+  const { prefix, ...headings } = JSON.parse($('headings').textContent);
+  const optionPrefix = new RegExp(prefix, 'i');
+  const sectionTypes = Object.entries(headings).map(([type, pattern]) => [
+    type,
+    new RegExp(pattern, 'i'),
+  ]);
   function suggestions(text) {
-    const headings = text.split(/\r?\n/).filter((s) => /^#{2,4}\s+/.test(s));
-    const titles =
-      headings.length > 1 ? headings.map((s) => s.replace(/^#+\s+/, '')).join('\n') : text;
-    if (
-      !/^[ \t]*(?:[-*+•]\s+|[（(]?\d{1,2}[.．、)）]|[一二三四五六七八九十]+[.．、)）])/m.test(
-        titles,
-      ) &&
-      headings.length < 2 &&
-      !/[；;、]/.test(titles)
-    )
-      return [];
-    return lines(titles).map((s) => {
+    const options = [],
+      headings = [];
+    const key = (s) =>
+      s
+        .normalize('NFKC')
+        .replace(/\s+/g, '')
+        .replace(/[：:。.!?？]+$/, '')
+        .toLowerCase();
+    const seen = new Set([selected, ...items.get(selected).kids].map((id) => key(title(id))));
+    let skip = 0,
+      fence = '',
+      marked = false,
+      headingLevel = 0,
+      listLevel = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const row = raw.trim();
+      if (row.startsWith('```') || row.startsWith('~~~')) {
+        if (!fence || row.startsWith(fence)) fence = fence ? '' : row.slice(0, 3);
+        continue;
+      }
+      if (!row || fence) continue;
+      const heading = row.match(/^(#{1,6})\s+(.+)/);
+      const level = heading?.[1].length || 0;
+      if (skip && (!level || level > skip)) continue;
+      const numbered = /^(\s*)(?:[-+*•]\s+|[（(]?(?:\d{1,2}|[一二三四五六七八九十]+)[.．、)）]\s*)/;
+      const bullet = !heading && raw.match(numbered);
+      // Ignore prose, indented subpoints and captions inside a notes section.
+      if (!heading && !bullet && !/^\*\*[^*]+\*\*[：:]?$/.test(row)) continue;
+      const clean = (heading ? heading[2] : row)
+        .replace(numbered, '')
+        .replace(/\*\*/g, '')
+        .replace(optionPrefix, '')
+        .replace(/[：:。？！!?]+$/, '')
+        .trim();
+      const label = clean.split(/[：:]|\s+[–—-]\s+/)[0].trim();
+      const type = sectionTypes.find(([, re]) => re.test(label))?.[0];
+      if (heading || type) {
+        marked = true;
+        skip = type === 'note' ? level || 1 : 0;
+        listLevel = null;
+        if (type || level === 1) continue;
+      }
+      if (heading) {
+        if (!headingLevel || level < headingLevel) {
+          headings.length = 0;
+          headingLevel = level;
+        }
+        if (level === headingLevel) headings.push(clean);
+      } else if (bullet) {
+        marked = true;
+        listLevel ??= bullet[1].length;
+        if (bullet[1].length <= listLevel) options.push(clean);
+      }
+    }
+    let chosen = headings.length >= 2 ? headings : options;
+    if (!marked && !fence && !/[\r\n]/.test(text.trim()) && /[；;、]/.test(text)) {
+      const parts = lines(text);
+      if (parts.length >= 2 && parts.every((s) => s.length <= 28 && !/[。！？?!]/.test(s)))
+        chosen = parts;
+    }
+    const result = [];
+    for (const s of chosen) {
+      if (/^https?:\/\/|^\[.+\]\(https?:/i.test(s)) continue;
       const parts = s.match(/^(.{1,48}?)(?:[：:]\s*|\s+[–—-]\s+)(.+)$/);
-      if (parts && !/^https?$/i.test(parts[1]) && !/^\d+$/.test(parts[1]))
-        return { label: parts[1].trim(), reason: parts[2].trim() };
-      return { label: s };
-    });
+      const label = parts ? parts[1].trim() : s;
+      if (
+        !label ||
+        label.length > 80 ||
+        seen.has(key(label)) ||
+        sectionTypes.some(([, re]) => re.test(label))
+      )
+        continue;
+      seen.add(key(label));
+      result.push(parts ? { label, reason: parts[2].trim() } : { label });
+    }
+    return result;
   }
   function addPanel(paste = false) {
     const id = selected;
@@ -4574,7 +4778,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '8' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '9' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -4630,9 +4834,9 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
   async function historyStep(op) {
     if (writing || busy) throw Error('请先等待当前操作完成');
     if (
-        !$('sheet').hidden &&
-        !refreshSearch &&
-        $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
+      !$('sheet').hidden &&
+      !refreshSearch &&
+      $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
     ) {
       toast('请先完成或取消面板中的操作');
       return;
@@ -4648,7 +4852,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       const id = target.remove?.id ?? target.anchor ?? target.changes[0]?.id;
       if (id && items.has(id)) {
         const parent = items.get(id).parent ?? R;
-        if (view === 'branch') focus = target.anchor === id && !target.remove ? id : parent;
+        if (view === 'branch') focusOn(target.anchor === id && !target.remove ? id : parent);
         select(id);
         for (let p = parent; p; p = items.get(p)?.parent) closed.delete(p);
       }
@@ -4687,7 +4891,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         else undoToast(message);
       } else if (a.action === 'remove') {
         hide();
-        if (view === 'branch') focus = selected;
+        if (view === 'branch') focusOn(selected);
         closed.delete(selected);
         draw();
         undoToast(cut(result.summary, 28));
@@ -4929,7 +5133,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         if (refreshSearch) refreshSearch();
         else if (oldSelection !== selected) hide();
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
-          focus = e.anchor;
+          focusOn(e.anchor);
         draw();
         const target = owner(e);
         if (connected && e.syncId && items.has(target)) {
@@ -5278,7 +5482,11 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
       path.length ? '当前分支 · ' + path.join(' → ') : '',
       node.reason && '分支说明 · ' + node.reason,
       node.kids.length ? '已聊过的方向 · ' + node.kids.map(title).join('、') : '',
-      ...recent.map((e) => '此前提问 · ' + e.question + '\n回答 · ' + e.answer.slice(0, 1600)),
+      ...recent.map((e) =>
+        e.retrospective
+          ? '整理笔记 · ' + e.answer.slice(0, 1600)
+          : '此前提问 · ' + e.question + '\n回答 · ' + e.answer.slice(0, 1600),
+      ),
       '这次想聊 · ' + question,
       '如果有多个新的方向，请把每个方向写成单独一行的编号列表，短标题后接冒号和简短说明。如果只是解释或补充，直接回答即可。',
     ]
@@ -5427,11 +5635,6 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         break;
       case 'up':
         jump(items.get(focus).parent || R);
-        break;
-      case 'fold':
-        closed.has(id) ? closed.delete(id) : closed.add(id);
-        hide();
-        draw();
         break;
       case 'enter':
         jump(id);
@@ -5639,6 +5842,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
         break;
       case 'reset':
         closed.clear();
+        focusOn(focus);
         offsets.clear();
         draw();
         break;
@@ -5744,7 +5948,7 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
     return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
   }
   stage.onpointerdown = (e) => {
-    if (e.button !== 0 || e.target.closest('.quick')) return;
+    if (e.button !== 0 || e.target.closest('.quick,.fold')) return;
     resetComposer();
     if (!$('sheet').hidden) hide();
     $('popup').hidden = true;
@@ -5844,6 +6048,8 @@ function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, hi
   draw();
   const [, target, file] =
     location.hash.match(/^#node=(@|[a-z][a-z0-9-]{0,59})(?:&preview=(\d{1,4}))?$/) || [];
+  const start = location.hash.match(/^#focus=(@|[a-z][a-z0-9-]{0,59})$/)?.[1];
+  if (start && items.has(start)) jump(start);
   if (target && items.has(target)) {
     locate(target);
     if ($('sheet').hidden) details();

@@ -23,7 +23,7 @@ import engine
 import thread_client
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 8
+VERSION = 9
 
 
 class NoRedirect(HTTPRedirectHandler):

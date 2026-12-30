@@ -242,6 +242,50 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(self.doc()["events"]), 5)
         self.assertEqual(self.doc()["events"][-1]["anchor"], "route")
 
+    def test_quoted_map_label_is_not_a_topic_question(self):
+        self.assertIsNone(bridge.match_topic(self.doc(), "春季旅行安排这个节点详情里的按钮太多"))
+        self.assertEqual(bridge.match_topic(self.doc(), "春季旅行安排怎样调整？"), "route")
+
+    def test_headings_are_not_options(self):
+        answer = (
+            "## 可选方向\n1. **沿海骑行**\n2. **山间徒步**\n3. **河边露营**\n"
+            "## 查新边界\n### 还有遗漏\n## 参考资料\n- **文献清单**"
+        )
+        self.assertEqual(bridge.infer(answer, "3"), ["沿海骑行", "山间徒步", "河边露营"])
+        self.assertEqual(bridge.infer(answer, "5"), [])
+        self.assertEqual(bridge.infer("~~~\n## 代码标题\n~~~\n## 总结", "1"), [])
+        self.assertEqual(
+            c.suggested_branches(
+                ["注意事项", "怎么设置边界", "参考文献", "Next steps", "山间徒步"]
+            ),
+            ["怎么设置边界", "山间徒步"],
+        )
+        # Manual choices can deliberately be section names.
+        manual = c.branch_event(c.materialize(self.doc()), "route", ["参考文献"])
+        self.assertEqual(manual["changes"][0]["label"], "参考文献")
+
+    def test_sync_counts_actual_options_and_keeps_the_reply(self):
+        choices = ["山间徒步", "城郊骑行", "海边露营", "森林散步", "市集摄影"]
+        reply = "、".join(choices) + "。注意事项：大雨改期。"
+        token = self.send("auto")
+        data = {
+            "answer": reply,
+            "branches": ["春季旅行安排", *choices, "山间徒步。", {"label": "注意事项"}, "参考资料"],
+        }
+        with patch.dict("os.environ", CODEX_THREAD_ID=self.session):
+            bridge.respond("demo", token, data, [])
+        e = self.doc()["events"][-1]
+        self.assertEqual(e["answer"], reply)
+        self.assertEqual([x["label"] for x in e["changes"]], choices)
+        self.assertEqual({x["parent"] for x in e["changes"]}, {"route"})
+
+    def test_retrospective_notes_are_not_user_turns(self):
+        doc = self.doc()
+        doc["events"][0].update(anchor="@", question="假设的问题", answer="回顾说明")
+        ctx = bridge.engine.context(doc, "@")
+        self.assertEqual(ctx["conversation"], [])
+        self.assertEqual(ctx["retrospective_notes"], ["回顾说明"])
+
     def test_ambiguous_topics_and_silence(self):
         self.desktop.feed.insert(0, turn("1", "春季旅行安排和住宿费用预算哪个好？", "不要猜"))
         self.b.tick()

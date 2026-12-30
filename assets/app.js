@@ -92,6 +92,8 @@
     stats,
     edits,
     closed = new Set(),
+    // Focus mode starts one level deep, full maps start fully expanded.
+    opened = new Set([R]),
     drafts = new Map(),
     undoReply = null;
   let camera = { x: 0, y: 0, z: 1 },
@@ -351,7 +353,8 @@
       while (!map.has(id)) id = items?.get(id)?.parent || R;
       return id;
     };
-    focus = nearest(focus);
+    if (!map.has(focus)) focusOn(nearest(focus));
+    for (const set of [closed, opened]) for (const k of set) if (!map.has(k)) set.delete(k);
     selected = nearest(selected);
     finder?.invalidate();
     doc = d;
@@ -383,13 +386,50 @@
     const shift = offsets.get(view + '|' + focus + '|' + id) || [0, 0];
     positions.set(id, { x: x + shift[0], y: y + shift[1], w, h, kind, compact });
   }
+  function focusOn(id) {
+    focus = id;
+    opened.clear();
+    opened.add(id);
+  }
+  function isExpanded(id) {
+    return view === 'branch' ? opened.has(id) : !closed.has(id);
+  }
+  function toggleChildren(id, keyboard) {
+    const before = positions.get(id);
+    const set = view === 'branch' ? opened : closed;
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    // Preserve drafts but never leave the composer addressed to an invisible descendant.
+    if (!isExpanded(id)) {
+      for (let p = items.get(selected)?.parent; p; p = items.get(p)?.parent) {
+        if (p === id) {
+          if (!$('sheet').hidden) hide();
+          select(id);
+          break;
+        }
+      }
+    }
+    const pinned = view !== 'branch' && camera.z > fitScale * 1.01;
+    draw(!pinned);
+    if (pinned) {
+      const after = positions.get(id);
+      camera.x += (before.x - after.x) * camera.z;
+      camera.y += (before.y - after.y) * camera.z;
+      transform();
+    }
+    if (keyboard)
+      Array.from($('nodes').children)
+        .find((el) => el.dataset.id === id)
+        ?.querySelector('.fold')
+        ?.focus({ preventScroll: true });
+  }
   function tree(id, flow) {
     const dense = items.size > 17 && !flow && stage.clientWidth >= 850;
     const width = dense ? 252 : flow ? 192 : 195,
       height = dense ? 59 : 86;
     function measure(i) {
-      const n = items.get(i),
-        kids = closed.has(i) ? [] : n.kids.map(measure);
+      const all = items.get(i).kids.map(measure);
+      const kids = isExpanded(i) ? all : [];
       const span = kids.length
         ? kids.reduce((s, k) => s + k.span, 0)
         : flow
@@ -397,7 +437,9 @@
           : dense
             ? 74
             : height + 23;
-      return { i, kids, span };
+      // Balance by the complete tree so folding one branch never swaps other sides.
+      const weight = all.reduce((sum, k) => sum + k.weight, 0) || 1;
+      return { i, kids, span, weight };
     }
     function place(o, left, depth, side) {
       const mid = left + o.span / 2;
@@ -422,13 +464,15 @@
       box(id, 0, 0, 222, 100, 'core');
       const lanes = [[], []],
         sizes = [0, 0];
-      [...t.kids]
-        .sort((a, b) => b.span - a.span)
-        .forEach((o) => {
-          const j = sizes[0] <= sizes[1] ? 0 : 1;
-          lanes[j].push(o);
-          sizes[j] += o.span;
-        });
+      const weights = [0, 0],
+        order = [...t.kids];
+      if (view !== 'branch') order.sort((a, b) => b.weight - a.weight);
+      order.forEach((o, index) => {
+        const j = view === 'branch' ? index % 2 : weights[0] <= weights[1] ? 0 : 1;
+        weights[j] += o.weight;
+        lanes[j].push(o);
+        sizes[j] += o.span;
+      });
       lanes.forEach((lane) => lane.sort((a, b) => t.kids.indexOf(a) - t.kids.indexOf(b)));
       lanes.forEach((lane, j) => {
         let top = -sizes[j] / 2;
@@ -440,10 +484,38 @@
       });
     }
   }
+  // Use four short stacks around the centre instead of squeezing many columns into a sidebar.
+  function compactBranches(id, list) {
+    box(id, 0, 0, 204, 90, 'core', true);
+    const stacks = [0, 0, 0, 0];
+    function size(i) {
+      return 1 + (opened.has(i) ? items.get(i).kids.reduce((total, k) => total + size(k), 0) : 0);
+    }
+    function stack(i, parent, lane, depth) {
+      const side = lane % 2 ? 1 : -1,
+        direction = lane < 2 ? -1 : 1;
+      const y = direction * (109 + stacks[lane]++ * 89);
+      box(i, side * (103 + depth * 27), y, 165, 71, real(i) ? 'leaf' : 'group', true);
+      edges.push([parent, i, depth ? 'twig' : 'elbow']);
+      if (opened.has(i)) for (const child of items.get(i).kids) stack(child, i, lane, depth + 1);
+    }
+    // Keep every sibling on its usual side. Fill the shorter stack first.
+    list
+      .map((i, index) => ({ i, side: index % 2, count: size(i) }))
+      .sort((a, b) => b.count - a.count)
+      .forEach(({ i, side }) =>
+        stack(i, id, stacks[side] <= stacks[side + 2] ? side : side + 2, 0),
+      );
+  }
   function fan(id) {
     const narrow = stage.clientWidth < 700,
       n = items.get(id),
-      list = n.kids;
+      list = isExpanded(id) ? n.kids : [];
+    if (list.some((k) => opened.has(k) && items.get(k).kids.length)) {
+      if (narrow) compactBranches(id, list);
+      else tree(id, false);
+      return;
+    }
     // A short sidebar has space beside the centre. Use it before shrinking the labels.
     if (narrow && list.length >= 4 && list.length <= 8) {
       const r = room();
@@ -528,7 +600,8 @@
           X -= (b.w / 2) * s;
           const m = (X - x) * 0.48;
           p = `M ${x} ${y} C ${x + m} ${y} ${X - m} ${Y} ${X} ${Y}`;
-        } else if (dir === 'elbow') {
+        } else if (dir === 'elbow' || dir === 'twig') {
+          if (dir === 'twig') x -= (a.w / 2 - 10) * s;
           y += (a.h / 2) * t;
           X -= (b.w / 2) * s;
           p = `M ${x} ${y} V ${Y - t * 17} Q ${x} ${Y} ${x + s * 17} ${Y} H ${X}`;
@@ -560,6 +633,7 @@
     document.documentElement.style.setProperty('--bottom', $('dock').offsetHeight + 21 + 'px');
     return { w: stage.clientWidth, h: Math.max(105, stage.clientHeight - top - bottom), top };
   }
+  let fitScale = 1;
   function fit() {
     const a = [...positions.values()],
       r = room();
@@ -571,10 +645,11 @@
       0.045,
       Math.min(
         (r.w - 32) / (maxX - minX),
-        (r.h - 16) / (maxY - minY),
+        (r.h - 26) / (maxY - minY),
         stage.clientWidth < 700 ? 1.06 : 1.16,
       ),
     );
+    fitScale = z;
     camera = {
       x: r.w / 2 - ((minX + maxX) * z) / 2,
       y: r.top + r.h / 2 - ((minY + maxY) * z) / 2,
@@ -606,11 +681,14 @@
       'aria-label',
       n.label + (n.state ? '，' + n.state : '') + '，' + n.kids.length + ' 个下级方向',
     );
-    element.title = n.label + ' · ' + (n.kids.length ? '点击展开，拖动调整位置' : '点击查看详情');
+    element.title =
+      n.label +
+      ' · ' +
+      (view === 'branch' && id !== focus && n.kids.length
+        ? '点击聚焦，拖动调整位置'
+        : '点击查看详情');
     element.style.cssText = `--color:${n.color};--dot:${states[n.state] || n.color};left:${b.x - b.w / 2}px;top:${b.y - b.h / 2}px;width:${b.w}px;height:${b.h}px`;
-    const badge = n.kids.length
-      ? `<i class="badge">${closed.has(id) ? '+' : ''}${n.kids.length}</i>`
-      : '';
+    const badge = n.kids.length ? `<i class="badge">${n.kids.length}</i>` : '';
     if (b.kind === 'core') {
       element.innerHTML = `<div class="over">${icon('target')}${id === R ? '中心话题' : n.state || '当前分支'} · ${n.kids.length} 个分支</div><b>${esc(n.label)}</b>`;
     } else if (b.kind === 'group') {
@@ -638,9 +716,21 @@
           : '';
       element.innerHTML = `<div class="topic">${number}<b>${esc(n.label)}</b></div><div class="meta"><span class="dot"></span>${esc(n.state)}${badge}</div>`;
     }
+    if (n.kids.length) {
+      const expanded = isExpanded(id);
+      const text =
+        (expanded ? '折叠' : '展开') + '「' + n.label + '」的 ' + n.kids.length + ' 个分支';
+      element.innerHTML += `<button type="button" class="fold" title="${esc(text)}" aria-label="${esc(text)}" aria-expanded="${expanded}">${icon(expanded ? 'minus' : 'plus')}</button>`;
+    }
     if (!n.frozen)
       element.innerHTML += `<button class="quick" title="追问并自动命名" aria-label="在此节点追问">${icon('chat')}</button>`;
     element.onclick = (e) => {
+      if (e.target.closest('.fold')) {
+        e.stopPropagation();
+        $('popup').hidden = true;
+        toggleChildren(id, e.detail === 0);
+        return;
+      }
       if (moved) return;
       if (e.target.closest('.quick')) {
         quickAsk(id);
@@ -779,7 +869,7 @@
   function jump(id, mode = 'branch') {
     hide();
     view = mode;
-    focus = mode === 'branch' ? id : R;
+    focusOn(mode === 'branch' ? id : R);
     select(id);
     draw();
   }
@@ -840,21 +930,25 @@
     const direct = !id || owner(e) === id;
     const changed = e.changes.find((x) => x.id === id);
     const children = e.changes.filter((x) => x.id !== id);
-    const heading = direct ? e.question || e.summary : changed?.label || title(id);
+    const note = direct && e.retrospective && ['分支梳理', '整理笔记'].includes(e.stage);
+    const heading = note
+      ? id
+        ? ''
+        : title(owner(e))
+      : direct
+        ? e.question || e.summary
+        : changed?.label || title(id);
     const body = direct ? e.answer : changed?.reason;
     const stage = direct ? e.stage : '节点更新';
     return (
       '<article class="entry"><time>' +
       esc(e.recorded?.slice(0, 16).replace('T', ' ')) +
       ' · ' +
-      (e.retrospective ? '回溯 · ' : '') +
-      esc(stage) +
+      esc(note ? '整理笔记' : (e.retrospective ? '回顾摘要 · ' : '') + stage) +
       '</time>' +
-      '<strong>' +
-      esc(heading) +
-      '</strong>' +
+      (heading ? '<strong>' + esc(heading) + '</strong>' : '') +
       (body ? '<p>' + esc(body) + '</p>' : '') +
-      (direct ? children.map((x) => linkTo(x.id)).join('') : '') +
+      (!id ? children.map((x) => linkTo(x.id)).join('') : '') +
       '</article>'
     );
   }
@@ -1071,7 +1165,6 @@
         (!n.frozen ? act('attach', icon('clip') + '添加', 'light') : '') +
         '</div>' +
         outputs.map(outputRow).join('');
-    if (n.via?.length) extra += '<h3>关联方向</h3>' + n.via.map(linkTo).join('');
     if (i !== R && (!n.frozen || removable(n)))
       extra +=
         '<div class="bar">' +
@@ -1079,13 +1172,20 @@
         (!n.frozen ? act('stop', '终止方向', 'light') : '') +
         (removable(n) ? act('remove', icon('trash') + '删除分支', 'danger') : '') +
         '</div>';
-    if (n.kids.length)
-      extra += '<h3>子方向 · ' + n.kids.length + '</h3>' + n.kids.map(linkTo).join('');
     const log = hist.filter((e) => !e.thread || e.answer);
-    extra +=
-      '<h3>讨论与变更</h3>' +
-      (log.map((e) => entry(e === reply ? { ...e, answer: '' } : e, i)).join('') ||
-        '<p class="muted">还没有在这个节点进行讨论。</p>');
+    if (log.length) {
+      const rows = log.map((e) => entry(e === reply ? { ...e, answer: '' } : e, i));
+      const notesOnly = log.every((e) => e.retrospective || !e.question);
+      if (!notesOnly) extra += '<h3>讨论与变更</h3>' + rows.shift();
+      if (rows.length) {
+        const caption = !notesOnly
+          ? '较早的记录'
+          : log.every((e) => e.retrospective)
+            ? '回顾与笔记'
+            : '讨论与变更';
+        extra += `<details class="older"><summary>${caption} · ${rows.length}</summary>${rows.join('')}</details>`;
+      }
+    }
     if (n.frozen) {
       let t = n;
       while (t.parent && items.get(t.parent).frozen) t = items.get(t.parent);
@@ -1095,8 +1195,6 @@
         act('ask', icon('chat') + '追问', 'primary') +
         act('add', '手动添加') +
         (n.kids.length ? act('enter', '聚焦') : '');
-    if (view !== 'branch' && n.kids.length)
-      actions += act('fold', closed.has(i) ? '展开' : '折叠', 'light');
     sheet('节点详情', extra, actions);
     bindFiles(outputs);
   }
@@ -1175,6 +1273,8 @@
           panel.querySelectorAll('.entry')[log.indexOf(r.event)];
       }
       if (target) {
+        const older = target.closest('details');
+        if (older) older.open = true;
         target.classList.add('matchedItem');
         requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
       }
@@ -1403,24 +1503,89 @@
       ),
     ];
   }
+  const { prefix, ...headings } = JSON.parse($('headings').textContent);
+  const optionPrefix = new RegExp(prefix, 'i');
+  const sectionTypes = Object.entries(headings).map(([type, pattern]) => [
+    type,
+    new RegExp(pattern, 'i'),
+  ]);
   function suggestions(text) {
-    const headings = text.split(/\r?\n/).filter((s) => /^#{2,4}\s+/.test(s));
-    const titles =
-      headings.length > 1 ? headings.map((s) => s.replace(/^#+\s+/, '')).join('\n') : text;
-    if (
-      !/^[ \t]*(?:[-*+•]\s+|[（(]?\d{1,2}[.．、)）]|[一二三四五六七八九十]+[.．、)）])/m.test(
-        titles,
-      ) &&
-      headings.length < 2 &&
-      !/[；;、]/.test(titles)
-    )
-      return [];
-    return lines(titles).map((s) => {
+    const options = [],
+      headings = [];
+    const key = (s) =>
+      s
+        .normalize('NFKC')
+        .replace(/\s+/g, '')
+        .replace(/[：:。.!?？]+$/, '')
+        .toLowerCase();
+    const seen = new Set([selected, ...items.get(selected).kids].map((id) => key(title(id))));
+    let skip = 0,
+      fence = '',
+      marked = false,
+      headingLevel = 0,
+      listLevel = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const row = raw.trim();
+      if (row.startsWith('```') || row.startsWith('~~~')) {
+        if (!fence || row.startsWith(fence)) fence = fence ? '' : row.slice(0, 3);
+        continue;
+      }
+      if (!row || fence) continue;
+      const heading = row.match(/^(#{1,6})\s+(.+)/);
+      const level = heading?.[1].length || 0;
+      if (skip && (!level || level > skip)) continue;
+      const numbered = /^(\s*)(?:[-+*•]\s+|[（(]?(?:\d{1,2}|[一二三四五六七八九十]+)[.．、)）]\s*)/;
+      const bullet = !heading && raw.match(numbered);
+      // Ignore prose, indented subpoints and captions inside a notes section.
+      if (!heading && !bullet && !/^\*\*[^*]+\*\*[：:]?$/.test(row)) continue;
+      const clean = (heading ? heading[2] : row)
+        .replace(numbered, '')
+        .replace(/\*\*/g, '')
+        .replace(optionPrefix, '')
+        .replace(/[：:。？！!?]+$/, '')
+        .trim();
+      const label = clean.split(/[：:]|\s+[–—-]\s+/)[0].trim();
+      const type = sectionTypes.find(([, re]) => re.test(label))?.[0];
+      if (heading || type) {
+        marked = true;
+        skip = type === 'note' ? level || 1 : 0;
+        listLevel = null;
+        if (type || level === 1) continue;
+      }
+      if (heading) {
+        if (!headingLevel || level < headingLevel) {
+          headings.length = 0;
+          headingLevel = level;
+        }
+        if (level === headingLevel) headings.push(clean);
+      } else if (bullet) {
+        marked = true;
+        listLevel ??= bullet[1].length;
+        if (bullet[1].length <= listLevel) options.push(clean);
+      }
+    }
+    let chosen = headings.length >= 2 ? headings : options;
+    if (!marked && !fence && !/[\r\n]/.test(text.trim()) && /[；;、]/.test(text)) {
+      const parts = lines(text);
+      if (parts.length >= 2 && parts.every((s) => s.length <= 28 && !/[。！？?!]/.test(s)))
+        chosen = parts;
+    }
+    const result = [];
+    for (const s of chosen) {
+      if (/^https?:\/\/|^\[.+\]\(https?:/i.test(s)) continue;
       const parts = s.match(/^(.{1,48}?)(?:[：:]\s*|\s+[–—-]\s+)(.+)$/);
-      if (parts && !/^https?$/i.test(parts[1]) && !/^\d+$/.test(parts[1]))
-        return { label: parts[1].trim(), reason: parts[2].trim() };
-      return { label: s };
-    });
+      const label = parts ? parts[1].trim() : s;
+      if (
+        !label ||
+        label.length > 80 ||
+        seen.has(key(label)) ||
+        sectionTypes.some(([, re]) => re.test(label))
+      )
+        continue;
+      seen.add(key(label));
+      result.push(parts ? { label, reason: parts[2].trim() } : { label });
+    }
+    return result;
   }
   function addPanel(paste = false) {
     const id = selected;
@@ -1602,7 +1767,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '8' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '9' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -1658,9 +1823,9 @@
   async function historyStep(op) {
     if (writing || busy) throw Error('请先等待当前操作完成');
     if (
-        !$('sheet').hidden &&
-        !refreshSearch &&
-        $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
+      !$('sheet').hidden &&
+      !refreshSearch &&
+      $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
     ) {
       toast('请先完成或取消面板中的操作');
       return;
@@ -1676,7 +1841,7 @@
       const id = target.remove?.id ?? target.anchor ?? target.changes[0]?.id;
       if (id && items.has(id)) {
         const parent = items.get(id).parent ?? R;
-        if (view === 'branch') focus = target.anchor === id && !target.remove ? id : parent;
+        if (view === 'branch') focusOn(target.anchor === id && !target.remove ? id : parent);
         select(id);
         for (let p = parent; p; p = items.get(p)?.parent) closed.delete(p);
       }
@@ -1715,7 +1880,7 @@
         else undoToast(message);
       } else if (a.action === 'remove') {
         hide();
-        if (view === 'branch') focus = selected;
+        if (view === 'branch') focusOn(selected);
         closed.delete(selected);
         draw();
         undoToast(cut(result.summary, 28));
@@ -1957,7 +2122,7 @@
         if (refreshSearch) refreshSearch();
         else if (oldSelection !== selected) hide();
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
-          focus = e.anchor;
+          focusOn(e.anchor);
         draw();
         const target = owner(e);
         if (connected && e.syncId && items.has(target)) {
@@ -2306,7 +2471,11 @@
       path.length ? '当前分支 · ' + path.join(' → ') : '',
       node.reason && '分支说明 · ' + node.reason,
       node.kids.length ? '已聊过的方向 · ' + node.kids.map(title).join('、') : '',
-      ...recent.map((e) => '此前提问 · ' + e.question + '\n回答 · ' + e.answer.slice(0, 1600)),
+      ...recent.map((e) =>
+        e.retrospective
+          ? '整理笔记 · ' + e.answer.slice(0, 1600)
+          : '此前提问 · ' + e.question + '\n回答 · ' + e.answer.slice(0, 1600),
+      ),
       '这次想聊 · ' + question,
       '如果有多个新的方向，请把每个方向写成单独一行的编号列表，短标题后接冒号和简短说明。如果只是解释或补充，直接回答即可。',
     ]
@@ -2455,11 +2624,6 @@
         break;
       case 'up':
         jump(items.get(focus).parent || R);
-        break;
-      case 'fold':
-        closed.has(id) ? closed.delete(id) : closed.add(id);
-        hide();
-        draw();
         break;
       case 'enter':
         jump(id);
@@ -2667,6 +2831,7 @@
         break;
       case 'reset':
         closed.clear();
+        focusOn(focus);
         offsets.clear();
         draw();
         break;
@@ -2772,7 +2937,7 @@
     return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
   }
   stage.onpointerdown = (e) => {
-    if (e.button !== 0 || e.target.closest('.quick')) return;
+    if (e.button !== 0 || e.target.closest('.quick,.fold')) return;
     resetComposer();
     if (!$('sheet').hidden) hide();
     $('popup').hidden = true;
@@ -2872,6 +3037,8 @@
   draw();
   const [, target, file] =
     location.hash.match(/^#node=(@|[a-z][a-z0-9-]{0,59})(?:&preview=(\d{1,4}))?$/) || [];
+  const start = location.hash.match(/^#focus=(@|[a-z][a-z0-9-]{0,59})$/)?.[1];
+  if (start && items.has(start)) jump(start);
   if (target && items.has(target)) {
     locate(target);
     if ($('sheet').hidden) details();

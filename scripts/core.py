@@ -21,7 +21,15 @@ ROOT = Path.cwd().resolve() / "对话导图"
 MODES = json.loads((HOME / "assets" / "modes.json").read_text("utf8"))
 EXPLORING = ("优先核查", "待探究", "优先考虑", "待探索", "进行中")
 STATES = (*EXPLORING, "暂缓", "已排除", "已查明", "已完成", "已选定", "已终止")
-SOURCES = ("用户判断", "助手建议", "讨论记录", "个人体验", "外部资料", "查新证据", "数据核对")
+SOURCES = (
+    "用户判断",
+    "助手建议",
+    "讨论记录",
+    "个人体验",
+    "外部资料",
+    "查新证据",
+    "数据核对",
+)
 ID = r"[a-z][a-z0-9-]{0,59}"
 FIELDS = {
     "id",
@@ -123,7 +131,10 @@ def settings(d):
     mode = d.get("mode", "research")
     background = d.get("background", "")
     require(isinstance(mode, str) and mode in MODES, "请选择有效的对话方式")
-    require(isinstance(background, str) and len(background) <= 2000, "对话背景最长 2000 个字")
+    require(
+        isinstance(background, str) and len(background) <= 2000,
+        "对话背景最长 2000 个字",
+    )
     return {"mode": mode, "background": background}
 
 
@@ -209,7 +220,11 @@ def parent(node):
 
 
 def anchors(nodes):
-    return {"@", *nodes, *(parent(n) for n in nodes.values() if parent(n).startswith("#"))}
+    return {
+        "@",
+        *nodes,
+        *(parent(n) for n in nodes.values() if parent(n).startswith("#")),
+    }
 
 
 def require_open(nodes, anchor):
@@ -380,7 +395,14 @@ def materialize(d):
             require(
                 event["changes"] == []
                 and set(event)
-                <= {"stage", "summary", "changes", "recorded", "retrospective", "settings"}
+                <= {
+                    "stage",
+                    "summary",
+                    "changes",
+                    "recorded",
+                    "retrospective",
+                    "settings",
+                }
                 and isinstance(event["settings"], dict)
                 and settings(event["settings"]) == event["settings"],
                 "对话设置格式无效",
@@ -510,6 +532,7 @@ def view(d, mode="offline"):
     return (
         body.replace("@@MODE@@", mode)
         .replace("@@MODES@@", encode(MODES).replace("<", r"\u003c"))
+        .replace("@@HEADINGS@@", encode(dict(HEADINGS, prefix=OPTION_PREFIX)).replace("<", r"\u003c"))
         .replace("@@TITLE@@", html.escape(d["title"]))
         .replace("@@DATA@@", data)
     )
@@ -627,6 +650,69 @@ def attach_event(nodes, anchor, outputs):
     }
 
 
+# Shared with the offline importer. Match entire section names, never words inside a topic.
+OPTION_PREFIX = (
+    r"^(?:(?:方向|选题|方案|选项|路线|思路|点子|创意|option|idea|plan)\s*"
+    r"(?:[一二三四五六七八九十0-9]{1,3}|[A-Za-z]))\s*(?:[：:、.．]|[—–-]\s*)\s*"
+)
+HEADINGS = {
+    "note": (
+        r"^(?:摘要|引言|背景(?:介绍|说明)?|说明|补充说明|小结|总结|结论(?:与建议)?|主要结论|"
+        r"(?:检索|查新|研究|证据|适用|搜索|方法)(?:的)?(?:范围|边界|说明|限制|局限性?|策略)|"
+        r"注意事项|风险提示|局限性?|免责声明|参考(?:文献|资料|来源|链接)?|来源|资料来源|"
+        r"附件(?:与链接)?|文件与链接|下一步(?:建议|计划)?|操作步骤|使用说明|整理笔记|"
+        r"summary|conclusions?|limitations?|references?|sources?|notes?|caveats?|"
+        r"next steps?|instructions?|background|appendix|disclaimer)$"
+    ),
+    "list": (
+        r"^(?:(?:以下|推荐的?)?(?:[一二三四五六七八九十0-9]+\s*[个种条项]?\s*)?"
+        r"(?:候选|可选|可行|备选|探索|建议|推荐|研究|选题|不同|新的?)?"
+        r"(?:方向|选题|路线|选项|方案|思路|点子|创意|候选结局)(?:列表|清单|汇总)?|"
+        r"(?:\d+ )?(?:(?:possible|new|alternative) )?(?:options|ideas|directions|alternatives))$"
+    ),
+}
+
+
+def heading_kind(label):
+    text = re.sub(r"\s+", " ", label.strip(" #*：:。.!?？\t")).casefold()
+    return next((k for k, pattern in HEADINGS.items() if re.fullmatch(pattern, text)), "")
+
+
+def suggested_branches(branches, existing=(), answer="", *, require_excerpt=False):
+    """Clean proposed options before counting them. Manual titles bypass this filter."""
+    require(isinstance(branches, list), "请检查分支格式")
+
+    def key(text):
+        return re.sub(r"\s+", "", text.strip(" *#：:。.!?？")).casefold()
+
+    seen = {key(label) for label in existing}
+    body = key(answer)
+    result = []
+    for b in branches:
+        label = b if isinstance(b, str) else b.get("label") if isinstance(b, dict) else None
+        require(nonempty(label), "请提供分支标题")
+        # Older hosts may only supply titles. New structured replies can be checked
+        # against the answer itself, without storing a second copy of its text.
+        excerpt = b.get("excerpt") if isinstance(b, dict) else None
+        if (require_excerpt or excerpt is not None) and (
+            not nonempty(excerpt) or not key(excerpt) or key(excerpt) not in body
+        ):
+            continue
+        title = re.sub(OPTION_PREFIX, "", label.strip(), flags=re.IGNORECASE)
+        name = key(title)
+        if not name or name in seen or heading_kind(title) or re.match(r"https?://", name):
+            continue
+        result.append(title if isinstance(b, str) else {**b, "label": title})
+        seen.add(name)
+    return result
+
+
+def nearby_titles(nodes, anchor, root):
+    return [nodes.get(anchor, {}).get("label", anchor[1:] or root)] + [
+        n["label"] for n in nodes.values() if parent(n) == anchor
+    ]
+
+
 def short_title(question, title=""):
     value = re.sub(r"\s+", " ", title or question).strip()
     value = re.sub(
@@ -742,8 +828,17 @@ def decision(nodes, i, action, reason="", detail=""):
         title = "终止方向"
     elif action == "reopen":
         require(n["state"] == "已终止", "此分支尚未终止")
-        item.update(state=n["prior"], prior="", endReason="", reason=reason or "重新评估这一方向。")
+        item.update(
+            state=n["prior"],
+            prior="",
+            endReason="",
+            reason=reason or "重新评估这一方向。",
+        )
         title = "重启方向"
     else:
         raise ValueError("未知动作")
-    return {"stage": title, "summary": n["label"] + " · " + item["reason"], "changes": [item]}
+    return {
+        "stage": title,
+        "summary": n["label"] + " · " + item["reason"],
+        "changes": [item],
+    }

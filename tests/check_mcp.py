@@ -35,8 +35,8 @@ async def test():
                 base=0,
                 anchor="@",
                 question="五个方向",
-                answer="五个方向",
-                branches=branches,
+                answer="、".join(b["label"] for b in branches),
+                branches=[*branches, {"label": "注意事项"}, {"label": "无关内容", "excerpt": "并未提及"}],
             )
             assert len(result["created"]) == 5
             assert result["created"][0]["state"] == "待探索"

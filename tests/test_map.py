@@ -161,9 +161,11 @@ class GraphTests(unittest.TestCase):
             self.assertNotIn("test message", cmd)
             self.assertIn("test message", kwargs["input"].decode())
             data = {
-                "answer": "example",
+                "answer": ", ".join(f"Example {i}" for i in range(5)),
                 "branches": [
-                    {"label": f"Example {i}", "reason": "reason", "next": "next"} for i in range(5)
+                    {"label": f"Example {i}", "reason": "reason", "next": "next",
+                     "excerpt": f"Example {i}"}
+                    for i in range(6)
                 ],
             }
             (Path(kwargs["cwd"]) / "reply.json").write_text(json.dumps(data), "utf8")
@@ -173,7 +175,8 @@ class GraphTests(unittest.TestCase):
             patch.object(engine, "cli", return_value=["codex"]),
             patch.object(engine.subprocess, "run", side_effect=mock_run),
         ):
-            self.assertEqual(len(engine.ask(d, "@", "test message", "auto")["branches"]), 5)
+            kept = engine.ask(d, "@", "test message", "auto")["branches"]
+            self.assertEqual([b["label"] for b in kept], [f"Example {i}" for i in range(5)])
             self.assertEqual(engine.ask(d, "@", "test message", "0")["branches"], [])
 
     def test_group_closed(self):
