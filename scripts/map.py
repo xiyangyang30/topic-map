@@ -23,7 +23,7 @@ import engine
 import thread_client
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 6
+VERSION = 7
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -66,7 +66,11 @@ def serve(loc, thread=None):
                 ("Cross-Origin-Resource-Policy", "same-origin"),
                 (
                     "Content-Security-Policy",
-                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                    (
+                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                        "img-src blob:; frame-src blob:; connect-src 'self'; base-uri 'none'; "
+                        "form-action 'none'; frame-ancestors 'none'"
+                    ),
                 ),
                 ("Content-Length", str(len(raw))),
             ]:

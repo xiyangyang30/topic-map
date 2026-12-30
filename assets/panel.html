@@ -48,9 +48,20 @@
 </section>
 <div id="popup" hidden><div id="mainMenu" role="menu" aria-label="导图菜单"></div><div id="subMenu" role="menu" hidden></div></div>
 <aside id="sheet" hidden role="dialog" aria-label="节点操作"></aside>
+<dialog id="fileViewer" aria-labelledby="fileTitle">
+  <div class="fileBar">
+    <span id="fileKind" class="ext"></span>
+    <div class="fileCaption"><strong id="fileTitle"></strong><small id="fileInfo"></small></div>
+    <button id="fileSave" title="下载原文件" aria-label="下载原文件"><i data-i="save"></i>下载</button>
+    <button class="icon" id="fileClose" title="关闭预览 (Esc)" aria-label="关闭预览" autofocus><i data-i="close"></i></button>
+  </div>
+  <div id="fileOptions" hidden></div>
+  <div id="fileContent" tabindex="0" aria-label="文件预览"></div>
+</dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
 <script type="application/json" id="modes">@@MODES@@</script>
 <script type="application/json" id="seed">@@DATA@@</script>
+<script>@@preview.js@@</script>
 <script>@@app.js@@</script>
 </body></html>

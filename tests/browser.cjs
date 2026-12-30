@@ -403,11 +403,23 @@ const cli = (...args) =>
     await fresh.fill('#fileURL', 'https://example.com/guide');
     await fresh.fill('#fileLabel', '制作指南');
     await press('[data-act="saveFiles"]');
-    await fresh.waitForSelector('button.artifact:has-text("笔记.md")');
+    await fresh.waitForSelector('[data-preview]:has-text("笔记.md")');
     assert.equal(await fresh.locator('.artifact').count(), 5);
+    let previewDownloads = 0;
+    fresh.on('download', () => previewDownloads++);
+    await press('[data-preview]:has-text("笔记.md")');
+    assert.equal(await fresh.locator('#fileContent h1').innerText(), '只属于这一支');
+    await fresh.keyboard.press('Delete');
+    await fresh.keyboard.press('Escape');
+    assert.ok(await fresh.locator('#fileViewer').isHidden());
+    assert.ok(await fresh.locator('#sheet [data-preview]').first().isVisible());
+    await press('[data-preview]:has-text("录音.py")');
+    assert.equal(await fresh.locator('#fileContent pre').innerText(), 'print(1)');
+    await press('#fileClose');
+    assert.equal(previewDownloads, 0);
     const [attachment] = await Promise.all([
       fresh.waitForEvent('download'),
-      press('button.artifact:has-text("笔记.md")'),
+      press('.artifact:has-text("笔记.md") [data-file]'),
     ]);
     assert.equal(fs.readFileSync(await attachment.path(), 'utf8'), '# 只属于这一支');
     await fresh.reload();
@@ -461,6 +473,62 @@ const cli = (...args) =>
       await fresh.locator('.node.root').click({ button: 'right' });
       assert.equal(await fresh.locator('#sheet .entry').count(), 0);
       assert.equal(await fresh.locator('.artifact').count(), 0);
+      await fresh.goto('about:blank');
+      await fresh.goto(isolated.url + '#node=@&preview=0');
+      await fresh.waitForSelector('.rowTable tr');
+      assert.equal(await fresh.locator('.rowTable tr').count(), 6);
+      await fresh.fill('#fileOptions input', '菜场');
+      await press('#fileOptions button:has-text("卡片")');
+      assert.equal(await fresh.locator('.rowList article').count(), 1);
+      assert.match(await fresh.locator('.rowList').innerText(), /城市声音地图/);
+      await press('#fileClose');
+      await press('#sheet [data-act="attach"]');
+      const office = (kind) =>
+        execFileSync(
+          process.env.PYTHON || 'python',
+          [
+            '-B',
+            '-X',
+            'utf8',
+            '-c',
+            'import artifacts,sys; sys.stdout.buffer.write(artifacts.office(sys.argv[1],"plan,who\\nrecord,Lin"))',
+            kind,
+          ],
+          { cwd: path.resolve(__dirname, '../scripts') },
+        );
+      const sample = (name, buffer) => ({ name, buffer, mimeType: 'application/octet-stream' });
+      await fresh
+        .locator('#fileList')
+        .setInputFiles([
+          sample('plan.xlsx', office('xlsx')),
+          sample('plan.docx', office('docx')),
+          sample('broken.xlsx', Buffer.from('bad')),
+          sample(
+            'note.html',
+            Buffer.from(
+              '<h2>计划</h2><script>throw Error(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)">无效</a><a href="https://example.org/">链接</a>',
+            ),
+          ),
+        ]);
+      await press('[data-act="saveFiles"]');
+      await press('[data-preview]:has-text("plan.xlsx")');
+      assert.equal(await fresh.locator('#fileContent td').last().innerText(), 'Lin');
+      await press('#fileClose');
+      await press('[data-preview]:has-text("plan.docx")');
+      assert.match(await fresh.locator('#fileContent article').innerText(), /record,Lin/);
+      await press('#fileClose');
+      await press('[data-preview]:has-text("broken.xlsx")');
+      assert.match(await fresh.locator('#fileContent').innerText(), /无法预览/);
+      await press('#fileClose');
+      await press('[data-preview]:has-text("note.html")');
+      assert.equal(await fresh.locator('#fileContent :is(script,img)').count(), 0);
+      assert.equal(await fresh.locator('#fileContent a').count(), 1);
+      assert.equal(
+        await fresh.locator('#fileContent a').getAttribute('href'),
+        'https://example.org/',
+      );
+      await press('#fileClose');
+      console.log('PASS: local previews, sheet search, cards, invalid files and safe report links');
       console.log(
         'PASS: node-local history, desktop and mobile flyouts, follow-up auto titles, file roundtrip, links, undo',
       );

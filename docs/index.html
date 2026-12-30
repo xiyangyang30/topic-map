@@ -1524,6 +1524,195 @@ input[type='radio'] {
     right: 412px;
   }
 }
+
+/* Attachment reader */
+.artifact.readable { padding: 0 7px 0 0; gap: 4px; }
+.readable .fileLabel {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+  padding: 8px 0 8px 11px;
+  text-align: left;
+  white-space: normal;
+}
+.readable [data-preview]:hover { background: transparent; }
+.readable [data-file]:hover { background: white; }
+.readable [data-preview]:hover small { color: var(--brand); }
+#fileViewer {
+  width: min(1160px, 95vw);
+  height: min(94dvh, 1050px);
+  max-width: 100vw;
+  max-height: 100dvh;
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 17px;
+  color: var(--ink);
+  background: #fffefa;
+  box-shadow: 0 18px 70px #102b2440;
+  overflow: hidden;
+}
+#fileViewer[open] { display: flex; flex-direction: column; }
+#fileViewer::backdrop { background: #19322965; backdrop-filter: blur(2px); }
+.fileBar, #fileOptions, .viewSwitch {
+  display: flex;
+  align-items: center;
+}
+.fileBar, #fileOptions {
+  flex: none;
+  padding: 12px 17px;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  background: white;
+}
+.fileCaption { flex: 1; min-width: 0; }
+.fileCaption strong, .fileCaption small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fileCaption small { font-size: 11.5px; margin-top: 2px; }
+#fileSave {
+  background: var(--selected);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 11px;
+}
+#fileSave:hover { color: white; background: var(--brand); }
+#fileClose:focus-visible { outline-offset: -2px; }
+#fileOptions { font-size: 13px; padding-block: 9px; }
+#fileOptions input, #fileOptions select {
+  background: #fff;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  min-width: 0;
+  height: 33px;
+}
+#fileOptions input { flex: 1; max-width: 320px; }
+#fileOptions select { max-width: 35%; color: var(--brand); font-weight: 600; }
+#fileOptions input:focus, #fileOptions select:focus { outline: 2px solid #81ac9a; }
+.viewSwitch { margin-left: auto; background: var(--tint); padding: 3px; border-radius: 9px; }
+.viewSwitch button { padding: 4px 12px; color: var(--muted); border-radius: 7px; }
+.viewSwitch [aria-pressed=true] { color: var(--brand); background: white; font-weight: 650; box-shadow: 0 1px 3px #19322925; }
+.rowCount { white-space: nowrap; color: var(--muted); font-size: 12px; }
+#fileContent {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #b3c2b8 transparent;
+  overflow-wrap: anywhere;
+}
+#fileContent:focus-visible { outline: 2px solid #81ac9a; outline-offset: -2px; }
+#fileContent > iframe { display: block; width: 100%; height: 100%; border: 0; }
+#fileContent > img { display: block; margin: auto; max-width: 100%; max-height: 100%; cursor: zoom-in; }
+#fileContent > img.fullSize { max-width: none; max-height: none; cursor: zoom-out; }
+#fileContent:has(> img) { display: flex; background: var(--tint); }
+.fileNotice { text-align: center; margin: 22px; color: var(--muted); font-size: 13px; }
+#fileContent a { color: #145f50; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #99baaf; }
+#fileContent a:hover { text-decoration-color: currentColor; color: #123b30; }
+.fileReader {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: clamp(17px, 4vw, 46px);
+  line-height: 1.85;
+  font-size: 15px;
+}
+.fileReader > :first-child { margin-top: 0; }
+.fileReader h1, .fileReader h2, .fileReader h3 { line-height: 1.45; color: var(--brand); }
+.fileReader h1 { font: 700 clamp(22px, 3vw, 31px)/1.45 var(--display); }
+.fileReader h2 { margin: 1.35em 0 0.55em; font-size: 19px; }
+.fileReader h3 { font-size: 16px; }
+.fileReader p { margin: 0.7em 0; }
+.fileReader ul, .fileReader ol { padding-left: 1.5em; }
+.fileReader blockquote { margin: 1em 0; padding-left: 14px; border-left: 3px solid #9db7a5; color: var(--slate); }
+.fileReader code, .fileReader pre {
+  font: 13px/1.65 Consolas, monospace;
+  background: var(--tint);
+  border-radius: 5px;
+  padding: 2px 4px;
+}
+.fileReader pre { white-space: pre-wrap; padding: 14px; tab-size: 4; }
+.reportTable { overflow-x: auto; margin: 16px 0; }
+#fileContent table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.65;
+}
+#fileContent :is(th,td) {
+  vertical-align: top;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid #eaece5;
+  white-space: pre-wrap;
+}
+#fileContent th { color: var(--brand); background: #edf3ed; font-weight: 600; }
+#fileContent tr:nth-child(even) td { background: #fafbf8; }
+.reportTable :is(th,td) { min-width: 6.25em; }
+.rowTable :is(th,td):not(:first-child) { min-width: 165px; max-width: 320px; }
+.rowTable :is(th,td):nth-child(2) { min-width: 230px; }
+.rowTable th { position: sticky; left: 0; }
+.rowTable tr:first-child th { position: sticky; top: 0; left: auto; z-index: 1; }
+.rowTable tr:first-child th:first-child { left: 0; z-index: 2; }
+.rowTable th:first-child { font-size: 11px; text-align: center; }
+.rowList { padding: 14px; background: var(--paper); min-height: 100%; }
+.rowList article {
+  max-width: 770px;
+  margin: 0 auto 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+  white-space: pre-wrap;
+}
+.recordName { display: flex; align-items: flex-start; gap: 10px; line-height: 1.52; }
+.recordName span {
+  font: 600 11px/22px var(--body);
+  color: var(--brand);
+  background: var(--selected);
+  border-radius: 6px;
+  min-width: 22px;
+  text-align: center;
+}
+.recordName strong { font-weight: 600; }
+.rowList dl {
+  border-top: 1px solid #e8ebe4;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(4em,18%) 1fr;
+  gap: 10px 14px;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.rowList dt { color: var(--muted); font-weight: 550; }
+.rowList dd { margin: 0; }
+.moreRows { display: block; margin: 16px auto; padding: 8px 20px; background: var(--selected); color: var(--brand); }
+@media (max-width: 640px) {
+  #fileViewer { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .fileBar, #fileOptions { padding: 10px 12px; gap: 7px; }
+  #fileSave { padding: 7px 9px; gap: 4px; }
+  .viewSwitch button { padding: 4px 9px; }
+  .rowList { padding: 10px; }
+  .rowList article { padding: 14px; }
+  .fileReader { font-size: 14px; }
+  .reportTable :is(th,td) { padding: 8px; }
+}
+@media (max-width: 450px) {
+  .rowCount { position: absolute; right: 121px; top: 34px; font-size: 11px; }
+  #fileViewer:has(.rowCount) #fileInfo { max-width: calc(100% - 66px); }
+  .fileBar .ext { display: none; }
+  .rowList dl { column-gap: 10px; }
+  #fileOptions { gap: 5px; padding: 8px; }
+  #fileOptions select { padding-inline: 5px; max-width: 33%; }
+}
 </style></head>
 <body data-mode="demo">
 <header>
@@ -1569,10 +1758,612 @@ input[type='radio'] {
 </section>
 <div id="popup" hidden><div id="mainMenu" role="menu" aria-label="导图菜单"></div><div id="subMenu" role="menu" hidden></div></div>
 <aside id="sheet" hidden role="dialog" aria-label="节点操作"></aside>
+<dialog id="fileViewer" aria-labelledby="fileTitle">
+  <div class="fileBar">
+    <span id="fileKind" class="ext"></span>
+    <div class="fileCaption"><strong id="fileTitle"></strong><small id="fileInfo"></small></div>
+    <button id="fileSave" title="下载原文件" aria-label="下载原文件"><i data-i="save"></i>下载</button>
+    <button class="icon" id="fileClose" title="关闭预览 (Esc)" aria-label="关闭预览" autofocus><i data-i="close"></i></button>
+  </div>
+  <div id="fileOptions" hidden></div>
+  <div id="fileContent" tabindex="0" aria-label="文件预览"></div>
+</dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
 <script type="application/json" id="modes">{"general":{"label":"自由探索","icon":"compass","guidance":"跟随当下的话题和说话风格。允许具体问题、模糊想法和假设，保留不同视角，不强求结论。只有能分别继续聊的想法才分支。","example":"给自己留一个没有安排的周末","background":"只有两天，想找一点新鲜感，也想留出独处的时间。","ideas":["坐公交去陌生街区","在家办迷你影展","学做一道家乡菜","带相机散步","留半天彻底放空"],"prompt":"想从哪个角度开始聊？","reasons":["已经聊清楚了","想换个方向","与其他分支重复","不符合当前目标","条件不合适"]},"creative":{"label":"创意构思","icon":"star","guidance":"提出风格、视角或情节有实质差异的构思，给出可以想象的细节。叙事、设计和文案中的虚构内容可以自由创作。润色一个版本时留在原节点。","example":"一个只在雨天营业的书店","background":"构思一篇温暖又有点奇怪的短篇小说，读者是成年人。","ideas":["只卖未写完的书","书中夹着未来的信","店主收集雨声","借走一本就忘记一件事","最后一位客人是晴天"],"prompt":"换个视角，或者展开一段情节…","reasons":["和想要的风格不符","与其他构思太相似","已经选了其他版本","这个想法已用完","实现难度太高"]},"decision":{"label":"选择比较","icon":"bars","guidance":"围绕用户在意的条件比较备选项。分清偏好、事实和未知信息。比较现有方案时沿用已有节点，不要替用户决定。","example":"搬家时选哪种通勤方式？","background":"单程尽量在四十分钟以内，希望保留早晨的自由时间。","ideas":["地铁直达","骑车接驳","步行到办公室","拼车通勤"],"prompt":"你最在乎什么？先比较哪些选择？","reasons":["已有更合适的选择","超出预算","时间不合适","不满足必要条件","风险或代价太高"]},"learning":{"label":"学习理解","icon":"layers","guidance":"从用户已掌握的内容出发，用直观例子解释，区分概念、误区和待追问的问题。一个解释的步骤不是多条学习路径。","example":"零基础怎么学会听爵士乐？","background":"不识谱，每天能听十五分钟，想先从听感入手。","ideas":["听辨乐器","跟着节奏打拍子","听懂即兴","比较不同风格"],"prompt":"想先弄懂哪个概念，或看个例子？","reasons":["已经理解","现在太难","已有更好的材料","超出学习目标","内容重复"]},"planning":{"label":"行动规划","icon":"route","guidance":"结合时间、预算、依赖和参与者，拆出可分别推进的任务或备选方案。单一路线的先后步骤可留在回答中，除非用户要求拆成任务。","example":"策划一场朋友间的周末野餐","background":"六个人，预算三百元，有一位素食者。需要雨天备选方案。","ideas":["地点和交通","菜单与采购","游戏和分工","雨天备选"],"prompt":"下一步做什么？有哪些条件需要考虑？","reasons":["任务已完成","计划发生变化","时间或资源不足","和其他任务合并","不再需要"]},"research":{"label":"研究选题","icon":"target","guidance":"结合研究问题、证据边界、数据可用性与可行性。区分候选假设、用户决定、助手建议和有依据的排除。未检出不能证明首创，不声称完成没有做过的检索。","example":"街区环境与步行体验","background":"先讨论值得研究的问题，再看有哪些可用数据。","ideas":["通勤路线","遮阴与热舒适","路口等待时间","夜间照明","街角公共空间"],"prompt":"想查清哪些证据、研究空白或可行性问题？","reasons":["已有充分研究","数据不可得","样本或事件不足","研究意义有限","超出当前范围"]}}</script>
-<script type="application/json" id="seed">{"schema":1,"title":"和朋友做一档怎样的播客？","mode":"creative","background":"两位朋友，想在周末用手机录一期十五分钟的节目。喜欢有画面感、能让人会心一笑的日常故事。","events":[{"summary":"从一个念头聊出五种不同的节目。","stage":"一起构思","recorded":"2026-01-01T10:00:00Z","anchor":"@","question":"有没有适合我们两个人试录的节目形式？给五个不同的点子。","answer":"1. 交换人生一天：两位朋友互换一天的日常，晚上各讲一件没想到的小事。\n2. 城市声音地图：每期从一段日常录音出发，拼出一座城市的性格。\n3. 微小的第一次：从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。\n4. 旧物来信：让一个熟悉的物件用第一人称讲述它和主人的故事。\n5. 平行人生：把一个曾经的决定反过来，想象故事可能走向哪里。","changes":[{"id":"swap","label":"交换人生一天","reason":"两位朋友互换一天的日常，晚上各讲一件没想到的小事。","next":"试着交换一次周末的早晨。","group":"播客构思","parent":"@","source":"助手建议","state":"优先考虑"},{"id":"voices","label":"城市声音地图","reason":"每期从一段日常录音出发，拼出一座城市的性格。","next":"有哪些声音让你一听就想起某个地方？","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"small","label":"微小的第一次","reason":"从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。","next":"各写下三件近期第一次尝试的事。","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"objects","label":"旧物来信","reason":"让一个熟悉的物件用第一人称讲述它和主人的故事。","next":"挑一件你用得最久的东西。","group":"播客构思","parent":"@","source":"助手建议","state":"暂缓"},{"id":"parallel","label":"平行人生","reason":"把一个曾经的决定反过来，想象故事可能走向哪里。","next":"我们可以从哪个分岔口开始？","group":"播客构思","parent":"@","source":"助手建议","state":"进行中"}]},{"summary":"给其中三种形式补上可以试录的第一期。","stage":"延伸构思","recorded":"2026-01-01T10:10:00Z","changes":[{"id":"morning","label":"互换早晨","reason":"交换彼此的晨间习惯，听听对方最不适应哪个瞬间。","next":"先写下平常起床后的三个动作。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"hobby","label":"互换爱好","reason":"教对方一件自己喜欢的事。","next":"先用各自已有的工具试一轮。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"market","label":"清晨的菜场","reason":"从清晨卷帘门升起的声音，听到最后一家摊位收摊。","next":"试着描述三种最容易认出的声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"优先考虑"},{"id":"station","label":"末班车到站","reason":"让报站、关门与脚步声串起一个夜晚。","next":"先想好故事结束时要留下什么声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"待探索"},{"id":"city","label":"留在另一座城","reason":"假如当时没有离开，我们现在会过怎样的生活？","next":"用想象中的一张明信片开头。","group":"播客构思","parent":"parallel","source":"助手建议","state":"待探索"}]}]}</script>
+<script type="application/json" id="seed">{"schema":1,"title":"和朋友做一档怎样的播客？","mode":"creative","background":"两位朋友，想在周末用手机录一期十五分钟的节目。喜欢有画面感、能让人会心一笑的日常故事。","events":[{"summary":"从一个念头聊出五种不同的节目。","stage":"一起构思","recorded":"2026-01-01T10:00:00Z","anchor":"@","artifacts":[{"name":"五种节目的试录清单.csv","data":"77u/6IqC55uu5pa55ZCRLOW8gOWcuuWjsOmfsyznrKzkuIDlj6Xmj5Dpl64s6K+V5b2V5pe26ZW/CuS6pOaNouS6uueUn+S4gOWkqSzmuIXml6nnmoTpl7npk4Ms56ys5LiA5qyh54Wn552A5a+55pa555qE5Lmg5oOv6LW35bqK77yM5ZOq5LiA5q2l5pyA6Zq+77yfLDMg5YiG6ZKfCuWfjuW4guWjsOmfs+WcsOWbvizljbfluJjpl6jmi4notbcs6Zet5LiK55y8552b77yM5L2g5oCO5LmI5ZCs5Ye66L+Z6YeM5piv6I+c5Zy677yfLDIg5YiG6ZKfCuW+ruWwj+eahOesrOS4gOasoSzmjInkuIvlvZXpn7PplK4s5ZOq5Lu25bCP5LqL6Iez5LuK6L+Y6K6w5b6X56ys5LiA5qyh5YGa55qE5oSf6KeJ77yfLDMg5YiG6ZKfCuaXp+eJqeadpeS/oSznurjlvKDnv7vliqgs5aaC5p6c6L+Z5Lu25pen5Lic6KW/6IO95YaZ5L+h77yM5a6D5pyA5oOz5o+Q6YaS5L2g5LuA5LmI77yfLDQg5YiG6ZKfCuW5s+ihjOS6uueUnyzliJfovabliLDnq5ks6YKj5aSp5aaC5p6c5rKh5pyJ5LiK6L2m77yM5L2g5Lya55WZ5Zyo5ZOq5bqn5Z+O77yfLDMg5YiG6ZKfCg=="}],"question":"有没有适合我们两个人试录的节目形式？给五个不同的点子。","answer":"1. 交换人生一天：两位朋友互换一天的日常，晚上各讲一件没想到的小事。\n2. 城市声音地图：每期从一段日常录音出发，拼出一座城市的性格。\n3. 微小的第一次：从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。\n4. 旧物来信：让一个熟悉的物件用第一人称讲述它和主人的故事。\n5. 平行人生：把一个曾经的决定反过来，想象故事可能走向哪里。","changes":[{"id":"swap","label":"交换人生一天","reason":"两位朋友互换一天的日常，晚上各讲一件没想到的小事。","next":"试着交换一次周末的早晨。","group":"播客构思","parent":"@","source":"助手建议","state":"优先考虑"},{"id":"voices","label":"城市声音地图","reason":"每期从一段日常录音出发，拼出一座城市的性格。","next":"有哪些声音让你一听就想起某个地方？","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"small","label":"微小的第一次","reason":"从第一次一个人旅行，到第一次为别人做饭，聊真实的慌张和惊喜。","next":"各写下三件近期第一次尝试的事。","group":"播客构思","parent":"@","source":"助手建议","state":"待探索"},{"id":"objects","label":"旧物来信","reason":"让一个熟悉的物件用第一人称讲述它和主人的故事。","next":"挑一件你用得最久的东西。","group":"播客构思","parent":"@","source":"助手建议","state":"暂缓"},{"id":"parallel","label":"平行人生","reason":"把一个曾经的决定反过来，想象故事可能走向哪里。","next":"我们可以从哪个分岔口开始？","group":"播客构思","parent":"@","source":"助手建议","state":"进行中"}]},{"summary":"给其中三种形式补上可以试录的第一期。","stage":"延伸构思","recorded":"2026-01-01T10:10:00Z","changes":[{"id":"morning","label":"互换早晨","reason":"交换彼此的晨间习惯，听听对方最不适应哪个瞬间。","next":"先写下平常起床后的三个动作。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"hobby","label":"互换爱好","reason":"教对方一件自己喜欢的事。","next":"先用各自已有的工具试一轮。","group":"播客构思","parent":"swap","source":"助手建议","state":"待探索"},{"id":"market","label":"清晨的菜场","reason":"从清晨卷帘门升起的声音，听到最后一家摊位收摊。","next":"试着描述三种最容易认出的声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"优先考虑"},{"id":"station","label":"末班车到站","reason":"让报站、关门与脚步声串起一个夜晚。","next":"先想好故事结束时要留下什么声音。","group":"播客构思","parent":"voices","source":"助手建议","state":"待探索"},{"id":"city","label":"留在另一座城","reason":"假如当时没有离开，我们现在会过怎样的生活？","next":"用想象中的一张明信片开头。","group":"播客构思","parent":"parallel","source":"助手建议","state":"待探索"}]}]}</script>
+<script>'use strict';
+
+// Read only the selected embedded copy. No document converters, CDNs or workspace access.
+function createFileViewer($, webURL) {
+  const dialog = $('fileViewer'),
+    body = $('fileContent'),
+    tools = $('fileOptions');
+  const ext = (item) => item.name.split('.').pop().toLowerCase();
+  const size = (item) => Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB';
+  const supports = (item) =>
+    typeof item.data === 'string' &&
+    /^(?:xlsx|docx|pptx|csv|tsv|txt|md|py|r|json|ipynb|jpe?g|webp|png|gif|html|js|sql|tex|ya?ml|pdf)$/.test(
+      ext(item),
+    ) &&
+    (ext(item) !== 'pdf' || navigator.pdfViewerEnabled);
+  const bytes = (item) => Uint8Array.from(atob(item.data), (c) => c.charCodeAt(0));
+  const el = (tag, text, style) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (style) node.className = style;
+    return node;
+  };
+  function link(text, raw) {
+    const href = webURL(raw);
+    if (!href) return document.createTextNode(text);
+    const a = el('a', text);
+    a.href = href;
+    a.title = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  }
+  function download(item) {
+    const anchor = el('a');
+    anchor.href = URL.createObjectURL(
+      new Blob([bytes(item)], { type: 'application/octet-stream' }),
+    );
+    anchor.download = item.name;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+  }
+  let generation = 0,
+    resource;
+  function cleanup() {
+    generation++;
+    if (resource) URL.revokeObjectURL(resource);
+    resource = null;
+    body.replaceChildren();
+    tools.replaceChildren();
+    tools.hidden = true;
+    $('fileSave').onclick = null;
+  }
+  dialog.onclose = () => {
+    if (!dialog.open) cleanup();
+  };
+  $('fileClose').onclick = () => dialog.close();
+  function notice(message) {
+    const info = el('div', message, 'fileNotice');
+    info.setAttribute('role', 'status');
+    body.replaceChildren(info);
+  }
+  async function open(item) {
+    if (!supports(item)) return;
+    cleanup();
+    const id = generation;
+    const active = () => dialog.open && id === generation;
+    const kind = ext(item);
+    $('fileKind').textContent = kind.toUpperCase();
+    $('fileTitle').textContent = $('fileTitle').title = item.name;
+    const caption = (s) => {
+      $('fileInfo').textContent = size(item) + ' · ' + s;
+    };
+    caption('本地预览');
+    $('fileSave').onclick = () => download(item);
+    notice('正在读取文件…');
+    dialog.showModal();
+    body.scrollTo(0, 0);
+    const failure = () => {
+      if (active())
+        notice('无法预览此文件。它可能已加密、损坏、过大或浏览器不支持。可点击右上角下载原件。');
+    };
+    try {
+      const data = bytes(item);
+      if (!data.length) return notice('文件内容为空');
+      if (/^(png|jpe?g|webp|gif|pdf)$/.test(kind)) {
+        const pdf = kind === 'pdf';
+        if (pdf && !new TextDecoder().decode(data.subarray(0, 5)).startsWith('%PDF-'))
+          return failure();
+        resource = URL.createObjectURL(
+          new Blob([data], {
+            type: pdf ? 'application/pdf' : 'image/' + (kind === 'jpg' ? 'jpeg' : kind),
+          }),
+        );
+        const view = el(pdf ? 'iframe' : 'img');
+        view.title = view.alt = item.name;
+        view.onerror = failure;
+        if (!pdf) view.onclick = () => view.classList.toggle('fullSize');
+        caption(pdf ? '浏览器 PDF 阅读器' : '点击图片切换原始大小');
+        view.src = resource;
+        body.replaceChildren(view);
+        return;
+      }
+      if (/^(xlsx|docx|pptx)$/.test(kind)) {
+        const archive = officeArchive(data);
+        if (kind === 'xlsx') {
+          const sheets = await workbook(archive);
+          if (active()) {
+            caption('只读预览 · ' + sheets.length + ' 个工作表');
+            spreadsheet(sheets, active);
+          }
+        } else {
+          const doc = await officeText(archive, kind);
+          if (active()) {
+            caption('正文预览 · 已简化排版');
+            body.replaceChildren(doc);
+          }
+        }
+        return;
+      }
+      const text = decode(data).replace(/\r\n?/g, '\n');
+      if (kind === 'csv' || kind === 'tsv') {
+        spreadsheet(
+          [{ name: kind.toUpperCase(), read: () => delimited(text, kind === 'csv' ? ',' : '\t') }],
+          active,
+        );
+        return;
+      }
+      const reader = el('article', null, 'fileReader');
+      if (kind === 'md') markdown(reader, text);
+      else if (kind === 'html') {
+        caption('阅读模式 · 仅显示正文和链接');
+        htmlReport(reader, text);
+      } else reader.append(el('pre', text));
+      if (!reader.textContent.trim()) return notice('没有可预览的正文');
+      body.replaceChildren(reader);
+    } catch {
+      failure();
+    }
+  }
+  function decode(data) {
+    if (data[0] === 255 && data[1] === 254) return new TextDecoder('utf-16le').decode(data);
+    if (data[0] === 254 && data[1] === 255) return new TextDecoder('utf-16be').decode(data);
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(data);
+    } catch {
+      return new TextDecoder('gb18030').decode(data);
+    }
+  }
+
+  // Rebuild a small reading vocabulary. Never insert original nodes, styles or media.
+  function htmlReport(root, text) {
+    const inert = document.createElement('template');
+    inert.innerHTML = text;
+    const allowed = new Set(
+      'h1 h2 h3 h4 h5 h6 p blockquote ul ol li hr strong b em i small sup sub br code pre div dl dt dd section table thead tbody tfoot th tr td caption'.split(
+        ' ',
+      ),
+    );
+    const skip = new Set(
+      'script style noscript template object iframe embed head title link svg math audio video form nav'.split(
+        ' ',
+      ),
+    );
+    let count = 0;
+    function copy(source, target, depth) {
+      if (depth > 80 || ++count > 60000) throw Error();
+      if (source.nodeType === 3) return target.append(source.data);
+      const tag = source.localName;
+      if (!tag || skip.has(tag)) return;
+      if (tag === 'a') return target.append(link(source.textContent, source.getAttribute('href')));
+      const node = allowed.has(tag) ? el(tag === 'i' ? 'em' : tag) : target;
+      if (tag === 'table') {
+        const scroll = el('div', null, 'reportTable');
+        scroll.append(node);
+        target.append(scroll);
+      } else if (node !== target) target.append(node);
+      for (const child of source.childNodes) copy(child, node, depth + 1);
+    }
+    for (const child of inert.content.childNodes) copy(child, root, 0);
+  }
+
+  function markdown(root, text) {
+    const lines = text.split('\n');
+    if (lines.length > 30000 || (text.match(/\|/g)?.length || 0) > 80000) throw Error();
+    const cells = (s) =>
+      s
+        .trim()
+        .replace(/^\||\|$/g, '')
+        .split(/(?<!\\)\|/)
+        .map((c) => c.trim().replace(/\\\|/g, '|'));
+    const fence = /^\s*(?:\x60{3,}|~{3,})/;
+    function inline(node, s) {
+      let last = 0;
+      for (const m of s.matchAll(
+        /\[([^\]\n]{1,512})\]\((https?:\/\/[^\s)]{1,4096})\)|\*\*([^*\n]{1,2048})\*\*|\x60([^\x60\n]+)\x60/g,
+      )) {
+        node.append(s.slice(last, m.index));
+        node.append(m[1] ? link(m[1], m[2]) : m[3] ? el('strong', m[3]) : el('code', m[4]));
+        last = m.index + m[0].length;
+      }
+      node.append(s.slice(last));
+      return node;
+    }
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i];
+      if (!s.trim()) continue;
+      if (fence.test(s)) {
+        const code = [];
+        while (++i < lines.length && !fence.test(lines[i])) code.push(lines[i]);
+        root.append(el('pre', code.join('\n')));
+      } else if (
+        s.includes('|') &&
+        lines[i + 1]?.includes('|') &&
+        cells(lines[i + 1]).every((v) => /^:?-{3,}:?$/.test(v))
+      ) {
+        const table = el('table'),
+          scroll = el('div', null, 'reportTable');
+        const row = (raw, tag) => {
+          const tr = el('tr');
+          for (const cell of cells(raw)) tr.append(inline(el(tag), cell));
+          table.append(tr);
+        };
+        row(s, 'th');
+        i++;
+        while (lines[i + 1]?.includes('|')) row(lines[++i], 'td');
+        scroll.append(table);
+        root.append(scroll);
+      } else {
+        const h = s.match(/^(#{1,6})\s+(.*)/);
+        if (h) root.append(inline(el('h' + h[1].length), h[2]));
+        else if (/^>\s?/.test(s)) root.append(inline(el('blockquote'), s.replace(/^>\s?/, '')));
+        else if (/^[-*_]{3,}$/.test(s)) root.append(el('hr'));
+        else root.append(inline(el('p'), s.replace(/^\s*[-*+]\s+/, '• ')));
+      }
+    }
+  }
+
+  // Bounded, in-memory ZIP reader for individual OOXML parts. Never extract to disk.
+  function officeArchive(data) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const u16 = (i) => view.getUint16(i, true),
+      u32 = (i) => view.getUint32(i, true);
+    const index = new Map(),
+      max = 12 * 1024 * 1024;
+    let end = data.length - 22;
+    while (end >= Math.max(0, data.length - 65557) && u32(end) !== 0x06054b50) end--;
+    if (end < 0 || u32(end) !== 0x06054b50 || u16(end + 10) > 4096) throw Error();
+    let pos = u32(end + 16);
+    for (let i = 0; i < u16(end + 10); i++) {
+      if (u32(pos) !== 0x02014b50) throw Error();
+      const len = u16(pos + 28);
+      const name = decode(data.subarray(pos + 46, pos + 46 + len));
+      index.set(name, pos);
+      pos += 46 + len + u16(pos + 30) + u16(pos + 32);
+    }
+    // Bound the total inflated content, even for many tiny compressed slides.
+    let remaining = 32 * 1024 * 1024;
+    const seen = new Set();
+    async function xml(path, optional = false) {
+      if (optional && !index.has(path)) return null;
+      const p = index.get(path);
+      if (p === undefined || u16(p + 8) & 1) throw Error();
+      const offset = u32(p + 42),
+        method = u16(p + 10),
+        length = u32(p + 24);
+      const start = offset + 30 + u16(offset + 26) + u16(offset + 28),
+        stop = start + u32(p + 20);
+      if (
+        u32(offset) !== 0x04034b50 ||
+        stop > data.length ||
+        length > max ||
+        ![0, 8].includes(method)
+      )
+        throw Error();
+      if (!seen.has(path)) {
+        remaining -= length;
+        if (remaining < 0) throw Error();
+        seen.add(path);
+      }
+      let raw = data.subarray(start, stop);
+      if (method === 8) {
+        const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const reader = stream.getReader();
+        raw = new Uint8Array(length);
+        let at = 0;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (at + value.length > length) {
+            await reader.cancel();
+            throw Error();
+          }
+          raw.set(value, at);
+          at += value.length;
+        }
+        if (at !== length) throw Error();
+      }
+      if (raw.length !== length) throw Error();
+      const s = decode(raw);
+      if (/<!DOCTYPE|<!ENTITY/i.test(s)) throw Error();
+      const doc = new DOMParser().parseFromString(s, 'application/xml');
+      if (doc.querySelector('parsererror')) throw Error();
+      return doc;
+    }
+    return { xml, index };
+  }
+
+  const tags = (node, name) => (node ? Array.from(node.getElementsByTagNameNS('*', name)) : []);
+  const first = (node, name) => node?.getElementsByTagNameNS('*', name)[0];
+  const attr = (node, name) => node?.getAttribute(name);
+  const rich = (node) =>
+    tags(node, 't')
+      .map((t) => t.textContent)
+      .join('');
+  const relId = (node) =>
+    attr(node, 'r:id') ||
+    node.getAttributeNS(
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+      'id',
+    );
+  const rels = (doc) =>
+    new Map(tags(doc, 'Relationship').map((r) => [attr(r, 'Id'), attr(r, 'Target')]));
+  async function officeText(archive, kind) {
+    const root = el('article', null, 'fileReader');
+    if (kind === 'pptx') {
+      const pages = [...archive.index.keys()]
+        .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+        .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+      if (pages.length > 250) throw Error();
+      let total = 0;
+      for (const name of pages) {
+        const doc = await archive.xml(name);
+        if ((total += doc.documentElement.textContent.length) > 2000000) throw Error();
+        const lines = tags(doc, 'p').map(rich).filter(Boolean);
+        root.append(el('h2', lines.shift() || name), el('p', lines.join('\n')));
+      }
+    } else {
+      const doc = await archive.xml('word/document.xml');
+      const links = rels(await archive.xml('word/_rels/document.xml.rels', true));
+      function paragraph(p) {
+        const style = attr(first(p, 'pStyle'), 'w:val') || '';
+        const h = /^(?:heading|标题)\s*([1-6])/i.exec(style);
+        const node = el(h ? 'h' + h[1] : /^title$/i.test(style) ? 'h1' : 'p');
+        for (const part of p.getElementsByTagNameNS('*', '*')) {
+          if (part.localName === 't') {
+            const a = part.closest('*|hyperlink');
+            node.append(a ? link(part.textContent, links.get(relId(a))) : part.textContent);
+          } else if (part.localName === 'tab') node.append('\t');
+          else if (part.localName === 'br') node.append(el('br'));
+        }
+        return node;
+      }
+      for (const node of first(doc, 'body').children) {
+        if (node.localName === 'p') root.append(paragraph(node));
+        if (node.localName === 'tbl') {
+          const wrap = el('div', null, 'reportTable'),
+            table = el('table');
+          for (const row of tags(node, 'tr')) {
+            const tr = el('tr');
+            for (const cell of tags(row, 'tc')) {
+              const td = el('td');
+              for (const p of tags(cell, 'p')) td.append(paragraph(p));
+              tr.append(td);
+            }
+            table.append(tr);
+          }
+          wrap.append(table);
+          root.append(wrap);
+        }
+      }
+    }
+    if (!root.textContent.trim()) throw Error();
+    return root;
+  }
+
+  // Formulas are never evaluated. Read cached results and literal hyperlink labels only.
+  async function workbook({ xml }) {
+    const book = await xml('xl/workbook.xml');
+    const paths = rels(await xml('xl/_rels/workbook.xml.rels'));
+    const strings = tags(await xml('xl/sharedStrings.xml', true), 'si').map(rich);
+    const sheets = tags(book, 'sheet').filter(
+      (s) => !['hidden', 'veryHidden'].includes(attr(s, 'state')),
+    );
+    if (!sheets.length || sheets.length > 256) throw Error();
+    return sheets.map((sheet) => {
+      const target = paths.get(relId(sheet)) || '';
+      const path = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+      return {
+        name: attr(sheet, 'name'),
+        read: async () => {
+          if (!/^xl\/worksheets\/[^/]+\.xml$/.test(path)) throw Error();
+          const doc = await xml(path);
+          const hyperlinks = new Map();
+          if (first(doc, 'hyperlink')) {
+            const refs = rels(await xml(path.replace(/\/([^/]+)$/, '/_rels/$1.rels'), true));
+            for (const h of tags(doc, 'hyperlink'))
+              hyperlinks.set(attr(h, 'ref'), refs.get(relId(h)));
+          }
+          const rows = [];
+          let truncated = false,
+            count = 0,
+            characters = 0;
+          for (const row of tags(first(doc, 'sheetData'), 'row')) {
+            if (rows.length >= 10000 || count >= 80000) {
+              truncated = true;
+              break;
+            }
+            const cells = [];
+            for (const cell of tags(row, 'c')) {
+              const ref = attr(cell, 'r'),
+                col = ref?.match(/^[A-Z]{1,3}/)?.[0];
+              const index = col
+                ? [...col].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
+                : cells.length;
+              if (index >= 256) {
+                truncated = true;
+                break;
+              }
+              count++;
+              const type = attr(cell, 't');
+              let value = first(cell, 'v')?.textContent || '';
+              if (type === 's') value = strings[Number(value)] || '';
+              if (type === 'inlineStr') value = rich(cell);
+              if (type === 'b') value = value === '1' ? 'TRUE' : 'FALSE';
+              const formula = first(cell, 'f')?.textContent || '';
+              const m = /^=?HYPERLINK\(\s*"((?:[^"]|"")*)"\s*[,;]\s*"((?:[^"]|"")*)"\s*\)$/i.exec(
+                formula,
+              );
+              if (m) value = m[2].replaceAll('""', '"');
+              else if (formula && !value) value = '=' + formula;
+              if ((characters += value.length) > 8000000) throw Error();
+              cells[index] = { value, href: m ? m[1].replaceAll('""', '"') : hyperlinks.get(ref) };
+            }
+            if (cells.length) rows.push({ number: attr(row, 'r') || rows.length + 1, cells });
+          }
+          return { rows, truncated };
+        },
+      };
+    });
+  }
+
+  function delimited(text, separator) {
+    const rows = [];
+    let cells = [],
+      value = '',
+      quoted = false,
+      truncated = false,
+      count = 0;
+    for (let i = 0; i <= text.length; i++) {
+      const c = text[i];
+      if (c === '"' && quoted && text[i + 1] === '"') {
+        value += '"';
+        i++;
+      } else if (c === '"' && (quoted || !value)) quoted = !quoted;
+      else if (i === text.length || (!quoted && (c === separator || c === '\n'))) {
+        if (cells.length < 256) cells.push({ value });
+        else truncated = true;
+        value = '';
+        count++;
+        if (c !== separator) {
+          if (i < text.length || !text.endsWith('\n'))
+            rows.push({ number: rows.length + 1, cells });
+          cells = [];
+          if (rows.length >= 10000 || count >= 80000) {
+            truncated ||= i < text.length - 1;
+            break;
+          }
+        }
+      } else value += c;
+    }
+    return { rows, truncated };
+  }
+
+  function spreadsheet(sheets, active) {
+    const picker = el('select'),
+      filter = el('input'),
+      mode = el('div', null, 'viewSwitch');
+    picker.setAttribute('aria-label', '工作表');
+    sheets.forEach(({ name }, i) => picker.add(new Option(name, String(i))));
+    picker.hidden = sheets.length === 1;
+    filter.type = 'search';
+    filter.placeholder = '搜索当前表';
+    filter.setAttribute('aria-label', '搜索当前表');
+    const grid = el('button', '表格'),
+      list = el('button', '卡片');
+    mode.append(grid, list);
+    tools.append(picker, filter, mode);
+    tools.hidden = false;
+    let version = 0,
+      rows = [],
+      truncated = false,
+      cards = false,
+      manual = false;
+    const tally = el('span', null, 'rowCount');
+    tally.setAttribute('role', 'status');
+    tools.append(tally);
+    async function choose() {
+      const current = ++version;
+      filter.disabled = true;
+      filter.value = '';
+      grid.disabled = list.disabled = true;
+      rows = [];
+      tally.textContent = '';
+      notice('正在读取表格…');
+      try {
+        const result = await sheets[Number(picker.value)].read();
+        if (!active() || current !== version) return;
+        ({ rows, truncated } = result);
+        if (!rows.length) return notice('这张表中没有可显示的数据');
+        if (!manual) cards = body.clientWidth < 760 && rows[0].cells.length >= 3 && rows.length > 1;
+        filter.disabled = grid.disabled = false;
+        list.disabled = rows.length < 2;
+        draw();
+      } catch {
+        if (active() && current === version) notice('无法读取这张表，请切换工作表或下载原件。');
+      }
+    }
+    function draw() {
+      if (!rows.length) return;
+      const asCards = cards && rows.length > 1;
+      grid.setAttribute('aria-pressed', String(!asCards));
+      list.setAttribute('aria-pressed', String(asCards));
+      const head = rows[0],
+        cols = rows.reduce((n, row) => Math.max(n, row.cells.length), 0);
+      const query = filter.value.trim().toLowerCase();
+      const data = rows
+        .slice(1)
+        .filter((row) => !query || row.cells.some((c) => c.value.toLowerCase().includes(query)));
+      tally.textContent = (query ? data.length + ' / ' : '') + Math.max(0, rows.length - 1) + ' 条';
+      const wrap = el('div', null, asCards ? 'rowList' : 'rowTable');
+      if (truncated)
+        wrap.append(el('p', '文件较大，仅显示部分行列。下载原件可查看完整内容。', 'fileNotice'));
+      const table = el('table');
+      function content(c) {
+        return link(c?.value || '', c?.href || c?.value);
+      }
+      function line(row, header = false) {
+        const tr = el('tr');
+        tr.append(el('th', row.number));
+        for (let i = 0; i < cols; i++) {
+          const cell = el(header ? 'th' : 'td');
+          cell.append(content(row.cells[i]));
+          tr.append(cell);
+        }
+        table.append(tr);
+      }
+      if (!asCards) {
+        line(head, true);
+        wrap.append(table);
+      }
+      function card(row) {
+        const block = el('article'),
+          title = el('div', null, 'recordName'),
+          fields = el('dl');
+        const label = el('strong');
+        label.append(content(row.cells[0]));
+        title.append(el('span', row.number), label);
+        for (let i = 1; i < row.cells.length; i++) {
+          if (!row.cells[i]?.value) continue;
+          const dd = el('dd');
+          dd.append(content(row.cells[i]));
+          fields.append(el('dt', head.cells[i]?.value || '第 ' + (i + 1) + ' 列'), dd);
+        }
+        block.append(title, fields);
+        wrap.append(block);
+      }
+      const more = el('button', '显示更多', 'moreRows');
+      const step = Math.min(60, Math.max(8, Math.floor(2000 / cols)));
+      let cursor = 0;
+      more.onclick = () => {
+        more.remove();
+        const end = Math.min(data.length, cursor + step);
+        for (; cursor < end; cursor++) asCards ? card(data[cursor]) : line(data[cursor]);
+        if (cursor < data.length) wrap.append(more);
+      };
+      more.onclick();
+      if (query && !data.length) wrap.append(el('div', '当前表中没有匹配的内容', 'fileNotice'));
+      body.replaceChildren(wrap);
+      body.scrollTo(0, 0);
+    }
+    filter.oninput = draw;
+    grid.onclick = list.onclick = (e) => {
+      manual = true;
+      cards = e.currentTarget === list;
+      draw();
+    };
+    picker.onchange = choose;
+    choose();
+  }
+  return { supports, open, size, download };
+}
+</script>
 <script>'use strict';
 (() => {
   const $ = (id) => document.getElementById(id),
@@ -2524,62 +3315,49 @@ input[type='radio'] {
     }
     return results.sort((a, b) => Number(!a.data) - Number(!b.data));
   }
+  const viewer = createFileViewer($, webURL);
   function outputRow(item, index) {
     const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
+    const preview = viewer.supports(item);
     const tip = item.url
       ? new URL(item.url).hostname
       : item.path
         ? '仅记录路径 · 点击复制'
-        : Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB · 下载';
+        : viewer.size(item) + (preview ? ' · 点击预览' : ' · 仅支持下载');
+    const name = esc(item.name);
     const inner =
       '<span class="ext">' +
       esc(label) +
       '</span><span class="fileName">' +
-      esc(item.name) +
+      name +
       '<small>' +
       esc(tip) +
-      '</small></span>' +
-      icon(item.url ? 'external' : item.path ? 'link' : 'save');
+      '</small></span>';
     if (item.url)
-      return (
-        '<a class="artifact" target="_blank" rel="noreferrer noopener" href="' +
-        esc(webURL(item.url)) +
-        '" title="' +
-        esc(item.url) +
-        '">' +
-        inner +
-        '</a>'
-      );
-    return (
-      '<button class="artifact" data-file="' +
-      index +
-      '" title="' +
-      esc(item.path || item.name) +
-      '">' +
-      inner +
-      '</button>'
-    );
+      return `<a class="artifact" target="_blank" rel="noreferrer noopener" href="${esc(webURL(item.url))}" title="${esc(item.url)}">${inner}${icon('external')}</a>`;
+    if (item.path)
+      return `<button class="artifact" data-file="${index}" title="${esc(item.path)}">${inner}${icon('link')}</button>`;
+    const labelArea = preview
+      ? `<button class="fileLabel" data-preview="${index}" title="预览 ${name}">${inner}</button>`
+      : `<div class="fileLabel">${inner}</div>`;
+    return `<div class="artifact readable">
+      ${labelArea}
+      <button class="icon" data-file="${index}" title="下载原文件" aria-label="下载 ${name}">${icon('save')}</button>
+    </div>`;
   }
   function bindFiles(outputs) {
+    for (const b of $('sheet').querySelectorAll('[data-preview]'))
+      b.onclick = () => viewer.open(outputs[Number(b.dataset.preview)]);
     for (const b of $('sheet').querySelectorAll('[data-file]'))
       b.onclick = async () => {
         const a = outputs[Number(b.dataset.file)];
-        if (a.path) {
-          try {
-            await navigator.clipboard.writeText(a.path);
-            toast('已复制路径');
-          } catch {
-            sheet('文件路径', '<p>' + esc(a.path) + '</p>');
-          }
-          return;
+        if (!a.path) return viewer.download(a);
+        try {
+          await navigator.clipboard.writeText(a.path);
+          toast('已复制路径');
+        } catch {
+          sheet('文件路径', '<p>' + esc(a.path) + '</p>');
         }
-        const buf = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = a.name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
       };
   }
   function attachPanel() {
@@ -3024,7 +3802,7 @@ input[type='radio'] {
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '6' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '7' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -3652,7 +4430,7 @@ input[type='radio'] {
         (live
           ? '<p>追问建分支会把问答保存在新节点。若有多个独立想法，它们会在下面并列展开。选择智能分支时，多个方向会直接在原节点下展开。只回答会把这一轮留在原节点。</p>'
           : '<p>这个页面在浏览器里运行，先根据问题生成标题。选中新节点，点「复制提问」交给 AI，再用「导入回答」接回来。有多个方向时点「从列表提取方向」。</p>') +
-        '<h3>文件与链接</h3><p>节点只展示自己的问答与产物。在详情中可以下载文件、打开网页或手动添加附件。单次添加文件合计最多 4 MB。只显示路径的记录没有附带原文件。</p>' +
+        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。表格可切换工作表、搜索和逐条阅读。按 Esc 返回节点。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
         '<h3>菜单与画布</h3><p>点左上角打开菜单。文件管理导入与附件，编辑里可以手动批量添加分支，视图里可以切换布局。拖动空白平移，滚轮缩放，按 F 适应窗口。</p>' +
         '<h3>撤销和终止</h3><p>按 Delete 或点删除，选择是否保留下级。Ctrl / ⌘ + Z 撤销，加 Shift 重做。终止会保留分支和理由，随时可以重启。</p>' +
         '<h3>分享与备份</h3><p>Markdown 只含当前标题与状态。JSON 含附件与完整历史，包括已移除内容，请妥善保管。</p>' +
@@ -4138,7 +4916,7 @@ input[type='radio'] {
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (e.isComposing || e.defaultPrevented || $('fileViewer').open) return;
     if (e.key === 'Escape') {
       hide();
       return;
@@ -4277,10 +5055,12 @@ input[type='radio'] {
   new ResizeObserver(() => room()).observe($('dock'));
   status();
   draw();
-  const target = location.hash.match(/^#node=([a-z][a-z0-9-]{0,59})$/)?.[1];
+  const [, target, file] =
+    location.hash.match(/^#node=(@|[a-z][a-z0-9-]{0,59})(?:&preview=(\d{1,4}))?$/) || [];
   if (target && items.has(target)) {
     locate(target);
     if ($('sheet').hidden) details();
+    if (file) $('sheet').querySelector(`[data-preview="${file}"]`)?.click();
   }
   if (live) {
     poll();

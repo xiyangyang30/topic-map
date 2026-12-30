@@ -105,7 +105,7 @@ class Client:
         self._call(
             "initialize",
             {
-                "clientInfo": {"name": "topic-map-local", "version": "0.6.0"},
+                "clientInfo": {"name": "topic-map-local", "version": "0.7.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )

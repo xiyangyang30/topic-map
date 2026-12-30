@@ -65,3 +65,5 @@ $OutputEncoding = [Text.UTF8Encoding]::new($false)
 主助手首次创建或续接话题时，遵守用户关于是否打开导图的要求。Codex 用户启用双向同步时，在发起的对话内用 `python -X utf8 $map live topic-key --connect`，只绑定环境提供的 CODEX_THREAD_ID，不猜测或指定其他对话。对话已连接且页面在同步时不要重复打开。其他环境使用 open_map 或不带 --connect 的 live。需要额外权限才能保持服务的沙箱按平台规则启动。取得 url 后调用 mcp__codex_app__open_in_codex，参数为 `{"placement":"right","target":{"type":"browser","url":"返回的本机网址"}}`。
 
 仅监听本机，页面可以向绑定的当前对话排队提问，勿分享临时 URL。空闲约 20 分钟后服务退出，可按原参数重新启动。`stop topic-key` 只断开本机预览。独立模式用临时 CLI 回答，无法共享当前会话。离线副本 `导图.html` 的改动仅留在浏览器，可以导出备份。
+
+节点详情中点文件名可就地预览已有附件，点下载箭头保存原件。只有路径引用时不读取原文件。用户明确要打开指定附件时，可在本机页面地址后加 `#node=节点编号&preview=0` 直接打开节点的第一份附件，按实际显示顺序从 0 计数。仅支持下载的格式不会自动下载。

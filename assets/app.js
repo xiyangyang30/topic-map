@@ -949,62 +949,49 @@
     }
     return results.sort((a, b) => Number(!a.data) - Number(!b.data));
   }
+  const viewer = createFileViewer($, webURL);
   function outputRow(item, index) {
     const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
+    const preview = viewer.supports(item);
     const tip = item.url
       ? new URL(item.url).hostname
       : item.path
         ? '仅记录路径 · 点击复制'
-        : Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB · 下载';
+        : viewer.size(item) + (preview ? ' · 点击预览' : ' · 仅支持下载');
+    const name = esc(item.name);
     const inner =
       '<span class="ext">' +
       esc(label) +
       '</span><span class="fileName">' +
-      esc(item.name) +
+      name +
       '<small>' +
       esc(tip) +
-      '</small></span>' +
-      icon(item.url ? 'external' : item.path ? 'link' : 'save');
+      '</small></span>';
     if (item.url)
-      return (
-        '<a class="artifact" target="_blank" rel="noreferrer noopener" href="' +
-        esc(webURL(item.url)) +
-        '" title="' +
-        esc(item.url) +
-        '">' +
-        inner +
-        '</a>'
-      );
-    return (
-      '<button class="artifact" data-file="' +
-      index +
-      '" title="' +
-      esc(item.path || item.name) +
-      '">' +
-      inner +
-      '</button>'
-    );
+      return `<a class="artifact" target="_blank" rel="noreferrer noopener" href="${esc(webURL(item.url))}" title="${esc(item.url)}">${inner}${icon('external')}</a>`;
+    if (item.path)
+      return `<button class="artifact" data-file="${index}" title="${esc(item.path)}">${inner}${icon('link')}</button>`;
+    const labelArea = preview
+      ? `<button class="fileLabel" data-preview="${index}" title="预览 ${name}">${inner}</button>`
+      : `<div class="fileLabel">${inner}</div>`;
+    return `<div class="artifact readable">
+      ${labelArea}
+      <button class="icon" data-file="${index}" title="下载原文件" aria-label="下载 ${name}">${icon('save')}</button>
+    </div>`;
   }
   function bindFiles(outputs) {
+    for (const b of $('sheet').querySelectorAll('[data-preview]'))
+      b.onclick = () => viewer.open(outputs[Number(b.dataset.preview)]);
     for (const b of $('sheet').querySelectorAll('[data-file]'))
       b.onclick = async () => {
         const a = outputs[Number(b.dataset.file)];
-        if (a.path) {
-          try {
-            await navigator.clipboard.writeText(a.path);
-            toast('已复制路径');
-          } catch {
-            sheet('文件路径', '<p>' + esc(a.path) + '</p>');
-          }
-          return;
+        if (!a.path) return viewer.download(a);
+        try {
+          await navigator.clipboard.writeText(a.path);
+          toast('已复制路径');
+        } catch {
+          sheet('文件路径', '<p>' + esc(a.path) + '</p>');
         }
-        const buf = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = a.name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
       };
   }
   function attachPanel() {
@@ -1449,7 +1436,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '6' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '7' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -2077,7 +2064,7 @@
         (live
           ? '<p>追问建分支会把问答保存在新节点。若有多个独立想法，它们会在下面并列展开。选择智能分支时，多个方向会直接在原节点下展开。只回答会把这一轮留在原节点。</p>'
           : '<p>这个页面在浏览器里运行，先根据问题生成标题。选中新节点，点「复制提问」交给 AI，再用「导入回答」接回来。有多个方向时点「从列表提取方向」。</p>') +
-        '<h3>文件与链接</h3><p>节点只展示自己的问答与产物。在详情中可以下载文件、打开网页或手动添加附件。单次添加文件合计最多 4 MB。只显示路径的记录没有附带原文件。</p>' +
+        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。表格可切换工作表、搜索和逐条阅读。按 Esc 返回节点。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
         '<h3>菜单与画布</h3><p>点左上角打开菜单。文件管理导入与附件，编辑里可以手动批量添加分支，视图里可以切换布局。拖动空白平移，滚轮缩放，按 F 适应窗口。</p>' +
         '<h3>撤销和终止</h3><p>按 Delete 或点删除，选择是否保留下级。Ctrl / ⌘ + Z 撤销，加 Shift 重做。终止会保留分支和理由，随时可以重启。</p>' +
         '<h3>分享与备份</h3><p>Markdown 只含当前标题与状态。JSON 含附件与完整历史，包括已移除内容，请妥善保管。</p>' +
@@ -2563,7 +2550,7 @@
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (e.isComposing || e.defaultPrevented || $('fileViewer').open) return;
     if (e.key === 'Escape') {
       hide();
       return;
@@ -2702,10 +2689,12 @@
   new ResizeObserver(() => room()).observe($('dock'));
   status();
   draw();
-  const target = location.hash.match(/^#node=([a-z][a-z0-9-]{0,59})$/)?.[1];
+  const [, target, file] =
+    location.hash.match(/^#node=(@|[a-z][a-z0-9-]{0,59})(?:&preview=(\d{1,4}))?$/) || [];
   if (target && items.has(target)) {
     locate(target);
     if ($('sheet').hidden) details();
+    if (file) $('sheet').querySelector(`[data-preview="${file}"]`)?.click();
   }
   if (live) {
     poll();
