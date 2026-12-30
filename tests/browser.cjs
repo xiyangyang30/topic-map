@@ -475,12 +475,9 @@ const cli = (...args) =>
       assert.equal(await fresh.locator('.artifact').count(), 0);
       await fresh.goto('about:blank');
       await fresh.goto(isolated.url + '#node=@&preview=0');
-      await fresh.waitForSelector('.rowTable tr');
-      assert.equal(await fresh.locator('.rowTable tr').count(), 6);
-      await fresh.fill('#fileOptions input', '菜场');
-      await press('#fileOptions button:has-text("卡片")');
-      assert.equal(await fresh.locator('.rowList article').count(), 1);
-      assert.match(await fresh.locator('.rowList').innerText(), /城市声音地图/);
+      await fresh.waitForSelector('.workSheet td');
+      assert.equal(await fresh.locator('.workSheet tbody tr').count(), 6);
+      assert.equal(await fresh.locator('#fileViewer :is(input,select,.rowList)').count(), 0);
       await press('#fileClose');
       await press('#sheet [data-act="attach"]');
       const office = (kind) =>
@@ -503,6 +500,7 @@ const cli = (...args) =>
           sample('plan.xlsx', office('xlsx')),
           sample('plan.docx', office('docx')),
           sample('broken.xlsx', Buffer.from('bad')),
+          sample('路线.md', Buffer.from('# 朋友聚会\n\n旅行预算\n\nZ15 号线 · 2 站\n\nZ15.3 出口')),
           sample(
             'note.html',
             Buffer.from(
@@ -528,7 +526,58 @@ const cli = (...args) =>
         'https://example.org/',
       );
       await press('#fileClose');
-      console.log('PASS: local previews, sheet search, cards, invalid files and safe report links');
+      await fresh.keyboard.press('Control+k');
+      await fresh.fill('#query', '农贸市场');
+      await fresh.waitForSelector('.found .resultBody:has-text("试录清单.csv")');
+      await press('[data-kind="附件"]');
+      assert.equal(await fresh.locator('.found').count(), 1);
+      assert.match(await fresh.locator('#matches').innerText(), /近义匹配/);
+      await press('.resultBody');
+      await fresh.waitForSelector('#fileContent tr.fileHit');
+      assert.match(await fresh.locator('#fileContent tr.fileHit').innerText(), /城市声音地图/);
+      await fresh.keyboard.press('Escape');
+      assert.equal(await fresh.inputValue('#query'), '农贸市场');
+      await fresh.fill('#query', 'LIN reCord');
+      await fresh.waitForSelector('.resultBody:has-text("plan.docx")');
+      assert.equal(await fresh.locator('.resultBody:has-text("plan.xlsx")').count(), 1);
+      await fresh.fill('#query', '好友聚会');
+      await press('.resultBody:has-text("路线.md")');
+      await fresh.waitForSelector('#fileContent h1.fileHit');
+      await fresh.keyboard.press('Control+k');
+      await fresh.fill('#query', '旅行预蒜');
+      await fresh.waitForSelector('.found:has-text("近似拼写")');
+      await fresh.fill('#query', 'Ｚ１５.２');
+      assert.equal(await fresh.locator('.found').count(), 0);
+      await fresh.fill('#query', 'Ｚ１５.３');
+      assert.equal(await fresh.locator('.found').count(), 1);
+      await fresh.fill('#query', 'broken.xlsx');
+      assert.equal(await fresh.locator('.found').count(), 1);
+      await press('[data-kind="链接"]');
+      await fresh.fill('#query', 'example.org/outline');
+      assert.equal(
+        await fresh.locator('.resultBody').getAttribute('href'),
+        'https://example.org/outline',
+      );
+      await press('.resultPath');
+      assert.ok(await fresh.locator('#sheet .artifact.matchedItem').isVisible());
+      await press('#backToResults');
+      assert.equal(await fresh.inputValue('#query'), 'example.org/outline');
+      await press('[data-kind="讨论"]');
+      await fresh.fill('#query', '明信片 参考');
+      assert.equal(await fresh.locator('.found').count(), 1);
+      await press('[data-kind="节点"]');
+      await fresh.fill('#query', '清晨 菜场');
+      await press('.resultBody');
+      assert.equal(await fresh.locator('#sheet h2').innerText(), '清晨的菜场');
+      await fresh.keyboard.press('Escape');
+      await press('#undo');
+      await press('#find');
+      await fresh.fill('#query', 'plan.xlsx');
+      await press('[data-kind="附件"]');
+      assert.equal(await fresh.locator('.found').count(), 0);
+      console.log(
+        'PASS: direct file view and map search across nodes, synonyms, links, file names, Office text, rows and undo',
+      );
       console.log(
         'PASS: node-local history, desktop and mobile flyouts, follow-up auto titles, file roundtrip, links, undo',
       );

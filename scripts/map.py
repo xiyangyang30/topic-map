@@ -23,7 +23,7 @@ import engine
 import thread_client
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 7
+VERSION = 8
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -137,6 +137,21 @@ def serve(loc, thread=None):
                     if action == "capture":
                         return self.reply(200, link.capture(obj["target"]))
                     return self.reply(200, link.release(obj["request"], action == "cancel"))
+                if action == "pdf-text":
+                    d = load(loc)
+                    c.check_rev(d, base)
+                    ei, ai = obj["ei"], obj["ai"]
+                    require(type(ei) is int and 0 <= ei < len(d["events"]), "记录不存在")
+                    event = d["events"][ei]
+                    files = event.get("artifacts", [])
+                    require(type(ai) is int and 0 <= ai < len(files), "附件不存在")
+                    require(
+                        i in c.anchors(c.materialize(d))
+                        and c.owner(event) == i
+                        and any(e is event for e in c.timeline(d)[0]),
+                        "附件已移除",
+                    )
+                    return self.reply(200, artifacts.pdf_pages(files[ai]))
                 if action == "ask":
                     d = load(loc)
                     c.check_rev(d, base)

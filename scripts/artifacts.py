@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import csv
 import io
+import os
 import re
+import subprocess
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -85,6 +87,43 @@ def validate(items):
 
 def packed(name, data):
     return {"name": name, "data": base64.b64encode(data).decode("ascii")}
+
+
+def pdf_pages(item):
+    """Optional local PDF text layer. Accept embedded bytes only, never a path or URL."""
+    validate([item])
+    check("data" in item and item["name"].lower().endswith(".pdf"), "需要已附加的 PDF")
+    raw = base64.b64decode(item["data"], validate=True)
+    check(raw.startswith(b"%PDF-"), "PDF 文件格式无效")
+    # Only look in absolute PATH entries. Do not resolve an executable from the map directory.
+    program = None
+    for folder in os.get_exec_path():
+        if not Path(folder).is_absolute() or Path(folder).resolve() == Path.cwd().resolve():
+            continue
+        candidate = Path(folder) / ("pdftotext.exe" if os.name == "nt" else "pdftotext")
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            program = candidate
+            break
+    if not program:
+        return {"pages": [], "partial": True}
+    try:
+        result = subprocess.run(
+            [program, "-q", "-enc", "UTF-8", "-l", "501", "-", "-"],
+            input=raw,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {"pages": [], "partial": True}
+    data = result.stdout[:2_000_000].decode("utf8", "replace")
+    pages = data.removesuffix("\f").split("\f")
+    return {
+        "pages": pages[:500],
+        "partial": len(result.stdout) > 2_000_000 or len(pages) > 500 or any(not p.strip() for p in pages),
+    }
 
 
 def from_workspace(workspace, files=None, links=None):

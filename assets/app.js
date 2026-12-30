@@ -245,6 +245,7 @@
     for (const i of removed) for (const child of kids.get(i) || []) removed.add(child);
     return removed;
   }
+  let finder, refreshSearch;
   function index(d, persist = false) {
     if (
       d.schema !== 1 ||
@@ -352,6 +353,7 @@
     };
     focus = nearest(focus);
     selected = nearest(selected);
+    finder?.invalidate();
     doc = d;
     items = map;
     children = kids;
@@ -789,12 +791,14 @@
     if (!n.kids.length) details();
   }
   function hide() {
+    refreshSearch = null;
     resetComposer();
     $('popup').hidden = true;
     $('sheet').hidden = true;
     document.body.classList.remove('inspect');
   }
   function sheet(name, html, actions = '') {
+    refreshSearch = null;
     $('dock').classList.remove('near');
     $('toast').hidden = true;
     $('popup').hidden = true;
@@ -950,6 +954,7 @@
     return results.sort((a, b) => Number(!a.data) - Number(!b.data));
   }
   const viewer = createFileViewer($, webURL);
+  finder = createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, historyFor });
   function outputRow(item, index) {
     const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
     const preview = viewer.supports(item);
@@ -1116,38 +1121,199 @@
           .join(''),
     );
   }
-  function search(filter = '') {
+  function search(filter = '', restore = {}) {
+    const categories = ['全部', '节点', '讨论', '链接', '附件'];
+    let category = restore.category || '',
+      limit = restore.limit || 30;
+    const choices = categories
+      .map((c) => `<button data-kind="${c === '全部' ? '' : c}">${c}</button>`)
+      .join('');
+    const statusOptions = availableStates(null, true)
+      .map((k) => '<option>' + k + '</option>')
+      .join('');
     sheet(
-      '查找方向',
-      `<input id="query" aria-label="搜索" placeholder="搜索标题、说明、下一步或问答"><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${availableStates(
-        null,
-        true,
-      )
-        .map((k) => '<option>' + k + '</option>')
-        .join('')}</select><div id="matches"></div>`,
+      '搜索整张导图',
+      `<div class="searchHead">
+        <label>${icon('search')}<input id="query" type="search" maxlength="160" aria-label="搜索整张导图" placeholder="搜索节点、问答、文献和附件" autocomplete="off"></label>
+        <div class="searchKinds" role="group" aria-label="搜索范围">${choices}</div>
+        <div class="searchMeta"><span id="totalHits" role="status"></span><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${statusOptions}</select></div>
+      </div><div id="matches"></div><div id="coverage"></div>`,
     );
-    function match() {
-      const query = $('query').value.trim().toLowerCase(),
-        state = $('filter').value;
-      const logs = new Set(
-        edits.done
-          .filter((e) => e.question && (e.question + e.answer).toLowerCase().includes(query))
-          .map(owner),
-      );
-      const result = [...items.values()].filter(
-        (n) =>
-          (real(n.id) || (query && logs.has(n.id))) &&
-          (!state || n.state === state) &&
-          ([n.label, n.group, n.next, n.reason].join(' ').toLowerCase().includes(query) ||
-            logs.has(n.id)),
-      );
-      $('matches').innerHTML = result.map(row).join('') || '<p class="muted">没有符合的方向</p>';
+    const query = $('query'),
+      state = $('filter'),
+      list = $('matches'),
+      panel = $('sheet');
+    query.value = restore.query || '';
+    state.value = filter;
+    const current = () => !panel.hidden && $('query') === query;
+    let index = finder.prepare(doc, items, render);
+    refreshSearch = () => {
+      index = finder.prepare(doc, items, render);
+      panel.dataset.rev = doc.events.length;
+      render();
+    };
+    function go(r) {
+      const saved = { query: query.value, category, limit, scroll: panel.scrollTop };
+      locate(r.n.id);
+      if (panel.hidden) details();
+      const back = document.createElement('button');
+      back.id = 'backToResults';
+      back.innerHTML = icon('back') + '返回搜索结果';
+      back.onclick = () => search(state.value, saved);
+      panel.querySelector('.heading').prepend(back);
+      let target = null;
+      if (r.file || r.url) {
+        const i = collectOutputs(r.n, historyFor(r.n.id)).findIndex(
+          (f) =>
+            f === r.file || (r.url && f.url === r.url) || (r.file?.path && r.file.path === f.path),
+        );
+        target = panel.querySelectorAll('.artifact')[i];
+      } else if (r.event) {
+        const log = historyFor(r.n.id).filter((e) => !e.thread || e.answer);
+        target =
+          (r.event.syncId && panel.querySelector('.answer-card')) ||
+          panel.querySelectorAll('.entry')[log.indexOf(r.event)];
+      }
+      if (target) {
+        target.classList.add('matchedItem');
+        requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
+      }
     }
-    $('filter').value = filter;
-    $('filter').onchange = match;
-    $('query').oninput = match;
-    match();
-    $('query').focus();
+    function hitView(hit) {
+      const r = hit.record,
+        n = r.n;
+      const path = [];
+      for (let i = n; i; i = items.get(i.parent)) path.unshift(i.label);
+      const block = document.createElement('div');
+      block.className = 'found';
+      const meta = document.createElement('button');
+      meta.className = 'resultPath';
+      meta.title = '前往节点 · ' + path.join(' › ');
+      meta.innerHTML =
+        '<span>' +
+        esc(r.kind) +
+        '</span><b>' +
+        esc(path.slice(-2).join(' › ')) +
+        '</b>' +
+        icon('right');
+      meta.onclick = () => go(r);
+      const open = document.createElement(r.url ? 'a' : 'button');
+      open.className = 'resultBody';
+      if (r.url) {
+        open.href = r.url;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+      } else if (r.file && viewer.supports(r.file)) {
+        open.onclick = () => viewer.open(r.file, r.position);
+      } else open.onclick = () => go(r);
+      const title = document.createElement('strong');
+      title.textContent = r.title;
+      if (r.url) title.insertAdjacentHTML('beforeend', icon('external'));
+      open.append(title);
+      const note = [r.location, hit.typo ? '近似拼写' : hit.related ? '近义匹配' : '']
+        .filter(Boolean)
+        .join(' · ');
+      if (note) {
+        const source = document.createElement('small');
+        source.textContent = note;
+        open.append(source);
+      }
+      if (hit.spans) {
+        const summary = document.createElement('span');
+        summary.className = 'hitText';
+        summary.append(finder.excerpt(r.text, hit.spans));
+        if (r.text !== r.title) open.append(summary);
+        else title.replaceChildren(finder.excerpt(r.text, hit.spans));
+      }
+      block.append(meta, open);
+      return block;
+    }
+    function render() {
+      if (!current()) return;
+      const q = query.value.trim();
+      for (const b of panel.querySelectorAll('[data-kind]'))
+        b.setAttribute('aria-pressed', String(category === b.dataset.kind));
+      list.replaceChildren();
+      const pending = !index.done;
+      $('coverage').textContent = index.unread
+        ? index.unread + ' 份附件只检索了文件名或部分正文。'
+        : '';
+      if (!q && (!category || category === '节点')) {
+        const nodes = [...items.values()].filter(
+          (n) => real(n.id) && (!state.value || n.state === state.value),
+        );
+        $('totalHits').textContent = nodes.length + ' 个节点';
+        list.innerHTML = nodes.map(row).join('') || '<p class="muted">没有符合的节点</p>';
+        for (const b of list.querySelectorAll('[data-go]'))
+          b.onclick = (e) => {
+            e.stopPropagation();
+            go({ n: items.get(b.dataset.go) });
+          };
+        return;
+      }
+      const hits = q
+        ? finder.results(index, q, category, state.value)
+        : index.records
+            .filter(
+              (r) =>
+                r.kind === category && !r.position && (!state.value || r.n.state === state.value),
+            )
+            .map((record) => ({ record }));
+      $('totalHits').textContent = hits.length + ' 条结果' + (pending ? ' · 正在读取附件' : '');
+      for (const hit of hits.slice(0, limit)) list.append(hitView(hit));
+      if (hits.length > limit) {
+        const more = document.createElement('button');
+        more.className = 'secondary searchMore';
+        more.textContent = '显示更多结果';
+        more.onclick = () => {
+          const top = panel.scrollTop;
+          limit += 30;
+          render();
+          panel.scrollTop = top;
+        };
+        list.append(more);
+      }
+      if (!hits.length)
+        list.innerHTML =
+          '<p class="muted">' +
+          (pending ? '正在读取附件…' : '没有匹配结果，试试更短的词或用空格分隔关键词。') +
+          '</p>';
+    }
+    function reset() {
+      limit = 30;
+      panel.scrollTop = 0;
+      render();
+    }
+    for (const b of panel.querySelectorAll('[data-kind]'))
+      b.onclick = () => {
+        category = b.dataset.kind;
+        reset();
+      };
+    state.onchange = reset;
+    query.oninput = reset;
+    query.onkeydown = (e) => {
+      if (e.isComposing) return;
+      const first = list.querySelector('.resultBody,.item');
+      if (e.key === 'Enter' && first) {
+        e.preventDefault();
+        first.click();
+      }
+      if (e.key === 'ArrowDown' && first) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    list.onkeydown = (e) => {
+      if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      const options = [...list.querySelectorAll('.resultBody,.item')];
+      const i = options.indexOf(e.target);
+      if (i < 0) return;
+      e.preventDefault();
+      (e.key === 'ArrowUp' ? options[i - 1] || query : options[i + 1] || e.target).focus();
+    };
+    render();
+    query.focus({ preventScroll: true });
+    panel.scrollTop = restore.scroll || 0;
   }
   function removable(n) {
     return real(n.id) && !items.get(n.parent)?.frozen;
@@ -1436,7 +1602,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '7' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '8' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -1492,8 +1658,9 @@
   async function historyStep(op) {
     if (writing || busy) throw Error('请先等待当前操作完成');
     if (
-      !$('sheet').hidden &&
-      $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
+        !$('sheet').hidden &&
+        !refreshSearch &&
+        $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
     ) {
       toast('请先完成或取消面板中的操作');
       return;
@@ -1504,7 +1671,8 @@
     writing = true;
     try {
       const e = await write({ action: op, anchor: R }, base);
-      hide();
+      if (refreshSearch) refreshSearch();
+      else hide();
       const id = target.remove?.id ?? target.anchor ?? target.changes[0]?.id;
       if (id && items.has(id)) {
         const parent = items.get(id).parent ?? R;
@@ -1786,7 +1954,8 @@
         const e = d.events.at(-1);
         const oldSelection = selected;
         index(d);
-        if (oldSelection !== selected) hide();
+        if (refreshSearch) refreshSearch();
+        else if (oldSelection !== selected) hide();
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
           focus = e.anchor;
         draw();
@@ -1899,7 +2068,7 @@
           rule +
           item('fit', 'fit', '适应画布', 'F') +
           item('reset', 'route', '整理布局') +
-          item('find', 'search', '搜索方向', '/') +
+          item('find', 'search', '搜索整张导图', 'Ctrl K') +
           item('history', 'history', '讨论历程')
         );
       case 'exportFiles':
@@ -2064,7 +2233,8 @@
         (live
           ? '<p>追问建分支会把问答保存在新节点。若有多个独立想法，它们会在下面并列展开。选择智能分支时，多个方向会直接在原节点下展开。只回答会把这一轮留在原节点。</p>'
           : '<p>这个页面在浏览器里运行，先根据问题生成标题。选中新节点，点「复制提问」交给 AI，再用「导入回答」接回来。有多个方向时点「从列表提取方向」。</p>') +
-        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。表格可切换工作表、搜索和逐条阅读。按 Esc 返回节点。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
+        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。Excel 在页底切换工作表。按 Esc 关闭预览。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
+        '<h3>全图搜索</h3><p>按 Ctrl / ⌘ K 或点顶部放大镜。用空格分隔关键词，可匹配常见近义表达。点文件结果查看原文，点上方节点路径返回所在分支。</p>' +
         '<h3>菜单与画布</h3><p>点左上角打开菜单。文件管理导入与附件，编辑里可以手动批量添加分支，视图里可以切换布局。拖动空白平移，滚轮缩放，按 F 适应窗口。</p>' +
         '<h3>撤销和终止</h3><p>按 Delete 或点删除，选择是否保留下级。Ctrl / ⌘ + Z 撤销，加 Shift 重做。终止会保留分支和理由，随时可以重启。</p>' +
         '<h3>分享与备份</h3><p>Markdown 只含当前标题与状态。JSON 含附件与完整历史，包括已移除内容，请妥善保管。</p>' +
@@ -2550,7 +2720,18 @@
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.defaultPrevented || $('fileViewer').open) return;
+    if (e.isComposing || e.defaultPrevented) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('fileViewer').open) $('fileViewer').close();
+      if (!$('sheet').hidden && $('query')) {
+        $('query').focus();
+        $('query').select();
+      } else if ($('sheet').hidden || !$('sheet').querySelector('input,textarea,select')) search();
+      else toast('请先完成当前编辑');
+      return;
+    }
+    if ($('fileViewer').open) return;
     if (e.key === 'Escape') {
       hide();
       return;

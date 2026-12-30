@@ -4,7 +4,7 @@
 function createFileViewer($, webURL) {
   const dialog = $('fileViewer'),
     body = $('fileContent'),
-    tools = $('fileOptions');
+    tools = $('workTabs');
   const ext = (item) => item.name.split('.').pop().toLowerCase();
   const size = (item) => Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB';
   const supports = (item) =>
@@ -45,6 +45,7 @@ function createFileViewer($, webURL) {
     generation++;
     if (resource) URL.revokeObjectURL(resource);
     resource = null;
+    body.onscroll = null;
     body.replaceChildren();
     tools.replaceChildren();
     tools.hidden = true;
@@ -59,7 +60,7 @@ function createFileViewer($, webURL) {
     info.setAttribute('role', 'status');
     body.replaceChildren(info);
   }
-  async function open(item) {
+  async function open(item, position = {}) {
     if (!supports(item)) return;
     cleanup();
     const id = generation;
@@ -96,46 +97,110 @@ function createFileViewer($, webURL) {
         view.onerror = failure;
         if (!pdf) view.onclick = () => view.classList.toggle('fullSize');
         caption(pdf ? '浏览器 PDF 阅读器' : '点击图片切换原始大小');
-        view.src = resource;
+        view.src = resource + (pdf && position.page ? '#page=' + Number(position.page) : '');
         body.replaceChildren(view);
         return;
       }
-      if (/^(xlsx|docx|pptx)$/.test(kind)) {
-        const archive = officeArchive(data);
-        if (kind === 'xlsx') {
-          const sheets = await workbook(archive);
-          if (active()) {
-            caption('只读预览 · ' + sheets.length + ' 个工作表');
-            spreadsheet(sheets, active);
-          }
-        } else {
-          const doc = await officeText(archive, kind);
-          if (active()) {
-            caption('正文预览 · 已简化排版');
-            body.replaceChildren(doc);
-          }
-        }
-        return;
-      }
-      const text = decode(data).replace(/\r\n?/g, '\n');
-      if (kind === 'csv' || kind === 'tsv') {
-        spreadsheet(
-          [{ name: kind.toUpperCase(), read: () => delimited(text, kind === 'csv' ? ',' : '\t') }],
-          active,
-        );
-        return;
-      }
-      const reader = el('article', null, 'fileReader');
-      if (kind === 'md') markdown(reader, text);
-      else if (kind === 'html') {
-        caption('阅读模式 · 仅显示正文和链接');
-        htmlReport(reader, text);
-      } else reader.append(el('pre', text));
+      const { sheets, reader } = await parse(kind, data);
+      if (!active()) return;
+      if (sheets) return spreadsheet(sheets, active, position);
       if (!reader.textContent.trim()) return notice('没有可预览的正文');
       body.replaceChildren(reader);
+      if (position.block != null) {
+        const hit = blocks(reader)[position.block]?.element;
+        if (hit) reveal(hit, active);
+      } else if (position.line != null) {
+        const pre = reader.querySelector('pre');
+        const lines = pre.textContent.split('\n');
+        const mark = el('mark', lines[position.line]);
+        pre.replaceChildren(
+          lines.slice(0, position.line).join('\n') + (position.line ? '\n' : ''),
+          mark,
+          '\n' + lines.slice(position.line + 1).join('\n'),
+        );
+        reveal(mark, active);
+      }
     } catch {
       failure();
     }
+  }
+  function reveal(hit, active) {
+    hit.classList.add('fileHit');
+    requestAnimationFrame(() => {
+      if (active() && hit.isConnected) hit.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+  }
+  async function parse(kind, data) {
+    if (kind === 'xlsx') return { sheets: await workbook(officeArchive(data)) };
+    if (kind === 'docx' || kind === 'pptx')
+      return { reader: await officeText(officeArchive(data), kind) };
+    const text = decode(data).replace(/\r\n?/g, '\n');
+    if (kind === 'csv' || kind === 'tsv')
+      return {
+        sheets: [
+          { name: kind.toUpperCase(), read: () => delimited(text, kind === 'csv' ? ',' : '\t') },
+        ],
+      };
+    const reader = el('article', null, 'fileReader');
+    if (kind === 'md') markdown(reader, text);
+    else if (kind === 'html') htmlReport(reader, text);
+    else reader.append(el('pre', text));
+    return { reader };
+  }
+  // Group inline text by its actual source paragraph or row. Links are indexed, never fetched.
+  function blocks(root) {
+    const parts = new Map(),
+      walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const t = walker.currentNode,
+        parent = t.parentElement;
+      if (!t.data.trim()) continue;
+      const element =
+        parent.closest('tr') ||
+        parent.closest('h1,h2,h3,h4,h5,h6,p,li,dt,dd,pre,blockquote,div,section') ||
+        parent;
+      if (!parts.has(element)) parts.set(element, []);
+      const values = parts.get(element);
+      values.push(t.data);
+      const href = parent.closest('a')?.href;
+      if (href && href !== t.data) values.push(href);
+    }
+    return Array.from(parts, ([element, text]) => ({ element, text: text.join(' ') }));
+  }
+  async function extract(item, add, active) {
+    const kind = ext(item);
+    if (!supports(item) || /^(png|jpe?g|webp|gif|pdf)$/.test(kind)) return false;
+    const { sheets, reader } = await parse(kind, bytes(item));
+    let complete = true;
+    if (sheets) {
+      for (const [sheet, s] of sheets.entries()) {
+        if (!active()) return false;
+        if (sheets.length > 1) add(s.name, { sheet }, s.name);
+        try {
+          const { rows, truncated } = await s.read();
+          if (truncated) complete = false;
+          for (const row of rows) {
+            const text = row.cells.map((c) => c.value).join('  ');
+            const hrefs = row.cells.map((c) => c.href).filter(Boolean);
+            add(
+              [text, ...hrefs].join(' '),
+              { sheet, row: row.number },
+              s.name + ' · 第 ' + row.number + ' 行',
+            );
+          }
+        } catch {
+          complete = false;
+        }
+      }
+    } else if (reader.firstElementChild?.tagName === 'PRE' && !/^(md|html)$/.test(kind)) {
+      const lines = reader.textContent.split('\n');
+      for (let line = 0; line < Math.min(60000, lines.length); line++)
+        add(lines[line], { line }, '第 ' + (line + 1) + ' 行');
+      complete = lines.length <= 60000;
+    } else {
+      blocks(reader).forEach(({ text }, block) => add(text, { block }, ''));
+    }
+    return complete;
   }
   function decode(data) {
     if (data[0] === 255 && data[1] === 254) return new TextDecoder('utf-16le').decode(data);
@@ -373,10 +438,56 @@ function createFileViewer($, webURL) {
     return root;
   }
 
+  function sheetStyles(xml) {
+    if (!xml) return [];
+    function color(node) {
+      const value = attr(node, 'rgb');
+      return /^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(value) ? '#' + value.slice(-6) : '';
+    }
+    const fonts = tags(first(xml, 'fonts'), 'font'),
+      fills = tags(first(xml, 'fills'), 'fill');
+    const formats = new Map(
+      tags(xml, 'numFmt').map((n) => [attr(n, 'numFmtId'), attr(n, 'formatCode')]),
+    );
+    return tags(first(xml, 'cellXfs'), 'xf').map((xf) => {
+      const font = fonts[Number(attr(xf, 'fontId'))],
+        fill = fills[Number(attr(xf, 'fillId'))];
+      const align = first(xf, 'alignment');
+      const size = Number(attr(first(font, 'sz'), 'val'));
+      const id = attr(xf, 'numFmtId'),
+        code = formats.get(id) || '';
+      return {
+        date: (Number(id) >= 14 && Number(id) <= 17) || /y{2,4}[^a-z]*m/i.test(code),
+        percent: id === '9' || id === '10' || /^[0.]+%$/.test(code),
+        css: {
+          color: color(first(font, 'color')),
+          backgroundColor: color(first(fill, 'fgColor')),
+          fontSize: size ? Math.min(24, Math.max(9, size)) + 'pt' : '',
+          fontWeight: first(font, 'b') ? 'bold' : '',
+          fontStyle: first(font, 'i') ? 'italic' : '',
+          textAlign:
+            { left: 'left', center: 'center', right: 'right' }[attr(align, 'horizontal')] || '',
+          verticalAlign:
+            { center: 'middle', top: 'top', bottom: 'bottom' }[attr(align, 'vertical')] || '',
+        },
+      };
+    });
+  }
+  function formatNumber(text, style, date1904) {
+    if (!style || !text || !Number.isFinite(Number(text))) return text;
+    if (style.percent) return +(Number(text) * 100).toFixed(8) + '%';
+    if (!style.date || +text < 0 || +text > 2900000) return text;
+    const serial = Math.floor(Number(text));
+    if (!date1904 && serial === 60) return '1900-02-29';
+    const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, serial < 60 ? 31 : 30);
+    return new Date(epoch + serial * 86400000).toISOString().slice(0, 10);
+  }
   // Formulas are never evaluated. Read cached results and literal hyperlink labels only.
   async function workbook({ xml }) {
     const book = await xml('xl/workbook.xml');
     const paths = rels(await xml('xl/_rels/workbook.xml.rels'));
+    const styles = sheetStyles(await xml('xl/styles.xml', true));
+    const date1904 = /^(1|true)$/.test(attr(first(book, 'workbookPr'), 'date1904'));
     const strings = tags(await xml('xl/sharedStrings.xml', true), 'si').map(rich);
     const sheets = tags(book, 'sheet').filter(
       (s) => !['hidden', 'veryHidden'].includes(attr(s, 'state')),
@@ -396,6 +507,18 @@ function createFileViewer($, webURL) {
             for (const h of tags(doc, 'hyperlink'))
               hyperlinks.set(attr(h, 'ref'), refs.get(relId(h)));
           }
+          const widths = [];
+          for (const col of tags(doc, 'col')) {
+            const w = Number(attr(col, 'width'));
+            if (!w) continue;
+            for (
+              let i = Math.max(1, Number(attr(col, 'min')));
+              i <= Math.min(256, Number(attr(col, 'max')));
+              i++
+            )
+              widths[i - 1] = Math.max(48, Math.min(560, 7 * w + 5));
+          }
+          const freeze = attr(first(doc, 'pane'), 'ySplit') === '1';
           const rows = [];
           let truncated = false,
             count = 0,
@@ -428,12 +551,23 @@ function createFileViewer($, webURL) {
               );
               if (m) value = m[2].replaceAll('""', '"');
               else if (formula && !value) value = '=' + formula;
+              const style = styles[Number(attr(cell, 's') || 0)];
+              if (!type || type === 'n') value = formatNumber(value, style, date1904);
               if ((characters += value.length) > 8000000) throw Error();
-              cells[index] = { value, href: m ? m[1].replaceAll('""', '"') : hyperlinks.get(ref) };
+              cells[index] = {
+                value,
+                style,
+                href: m ? m[1].replaceAll('""', '"') : hyperlinks.get(ref),
+              };
             }
-            if (cells.length) rows.push({ number: attr(row, 'r') || rows.length + 1, cells });
+            if (cells.length)
+              rows.push({
+                number: attr(row, 'r') || rows.length + 1,
+                height: Math.min(450, Number(attr(row, 'ht'))) || 0,
+                cells,
+              });
           }
-          return { rows, truncated };
+          return { rows, truncated, widths, freeze };
         },
       };
     });
@@ -471,121 +605,100 @@ function createFileViewer($, webURL) {
     return { rows, truncated };
   }
 
-  function spreadsheet(sheets, active) {
-    const picker = el('select'),
-      filter = el('input'),
-      mode = el('div', null, 'viewSwitch');
-    picker.setAttribute('aria-label', '工作表');
-    sheets.forEach(({ name }, i) => picker.add(new Option(name, String(i))));
-    picker.hidden = sheets.length === 1;
-    filter.type = 'search';
-    filter.placeholder = '搜索当前表';
-    filter.setAttribute('aria-label', '搜索当前表');
-    const grid = el('button', '表格'),
-      list = el('button', '卡片');
-    mode.append(grid, list);
-    tools.append(picker, filter, mode);
-    tools.hidden = false;
-    let version = 0,
-      rows = [],
-      truncated = false,
-      cards = false,
-      manual = false;
-    const tally = el('span', null, 'rowCount');
-    tally.setAttribute('role', 'status');
-    tools.append(tally);
-    async function choose() {
-      const current = ++version;
-      filter.disabled = true;
-      filter.value = '';
-      grid.disabled = list.disabled = true;
-      rows = [];
-      tally.textContent = '';
-      notice('正在读取表格…');
+  function spreadsheet(sheets, active, position) {
+    const initial = sheets[position.sheet] ? position.sheet : 0;
+    let version = 0;
+    const tabs = sheets.map(({ name }, i) => {
+      const tab = el('button', name);
+      tab.onclick = () => choose(i);
+      tools.append(tab);
+      return tab;
+    });
+    tools.hidden = sheets.length < 2;
+    async function choose(index, target) {
+      const request = ++version;
+      tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+      if (tabs.length > 1) tabs[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      notice('正在读取工作表…');
       try {
-        const result = await sheets[Number(picker.value)].read();
-        if (!active() || current !== version) return;
-        ({ rows, truncated } = result);
-        if (!rows.length) return notice('这张表中没有可显示的数据');
-        if (!manual) cards = body.clientWidth < 760 && rows[0].cells.length >= 3 && rows.length > 1;
-        filter.disabled = grid.disabled = false;
-        list.disabled = rows.length < 2;
-        draw();
+        const result = await sheets[index].read();
+        if (!active() || request !== version) return;
+        if (!result.rows.length) return notice('这张工作表没有数据');
+        drawSheet(result, target, () => active() && request === version);
       } catch {
-        if (active() && current === version) notice('无法读取这张表，请切换工作表或下载原件。');
+        if (active() && request === version) notice('这张工作表无法预览，可下载原件查看。');
       }
     }
-    function draw() {
-      if (!rows.length) return;
-      const asCards = cards && rows.length > 1;
-      grid.setAttribute('aria-pressed', String(!asCards));
-      list.setAttribute('aria-pressed', String(asCards));
-      const head = rows[0],
-        cols = rows.reduce((n, row) => Math.max(n, row.cells.length), 0);
-      const query = filter.value.trim().toLowerCase();
-      const data = rows
-        .slice(1)
-        .filter((row) => !query || row.cells.some((c) => c.value.toLowerCase().includes(query)));
-      tally.textContent = (query ? data.length + ' / ' : '') + Math.max(0, rows.length - 1) + ' 条';
-      const wrap = el('div', null, asCards ? 'rowList' : 'rowTable');
-      if (truncated)
-        wrap.append(el('p', '文件较大，仅显示部分行列。下载原件可查看完整内容。', 'fileNotice'));
-      const table = el('table');
-      function content(c) {
-        return link(c?.value || '', c?.href || c?.value);
-      }
-      function line(row, header = false) {
-        const tr = el('tr');
-        tr.append(el('th', row.number));
+    choose(initial, position.row);
+  }
+  function drawSheet({ rows, truncated, widths = [], freeze = false }, target, active) {
+    const cols = rows.reduce((n, row) => Math.max(n, row.cells.length), 0);
+    const page = el('div', null, 'workPage'),
+      table = el('table', null, 'workSheet');
+    const sizes = Array.from({ length: cols }, (_, i) => widths[i] || 158);
+    const width = sizes.reduce((a, b) => a + b, 0);
+    // Keep the file's column proportions without shrinking text to fit a narrow panel.
+    const scale = Math.min(1, Math.max(0.83, (body.clientWidth - 46) / width));
+    const group = el('colgroup');
+    for (const w of [40, ...sizes.map((w) => w * scale)]) {
+      const col = el('col');
+      col.style.width = w + 'px';
+      group.append(col);
+    }
+    table.style.width = Math.ceil(40 + width * scale) + 'px';
+    table.append(group);
+    const letters = el('tr', null, 'columnNames');
+    letters.append(el('th', ''));
+    for (let i = 0; i < cols; i++) {
+      let name = '';
+      for (let j = i + 1; j > 0; j = Math.floor((j - 1) / 26))
+        name = String.fromCharCode(65 + ((j - 1) % 26)) + name;
+      letters.append(el('th', name));
+    }
+    table.createTHead().append(letters);
+    const tbody = table.createTBody();
+    page.append(table);
+    body.replaceChildren(page);
+    body.scrollTo(0, 0);
+    let cursor = 0;
+    const hit = target != null ? rows.findIndex((row) => row.number === target) : -1;
+    const step = Math.max(16, Math.min(150, Math.floor(3500 / cols)));
+    function append(count) {
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(rows.length, cursor + count);
+      for (; cursor < end; cursor++) {
+        const row = rows[cursor],
+          tr = el('tr');
+        if (!cursor && freeze) tr.className = 'frozenRow';
+        if (row.height) tr.style.height = row.height + 'pt';
+        const th = el('th', row.number);
+        th.scope = 'row';
+        tr.append(th);
         for (let i = 0; i < cols; i++) {
-          const cell = el(header ? 'th' : 'td');
-          cell.append(content(row.cells[i]));
+          const c = row.cells[i],
+            cell = el('td');
+          if (c) {
+            if (c.style) Object.assign(cell.style, c.style.css);
+            cell.append(link(c.value, c.href || c.value));
+          }
           tr.append(cell);
         }
-        table.append(tr);
+        fragment.append(tr);
+        if (cursor === hit) reveal(tr, active);
       }
-      if (!asCards) {
-        line(head, true);
-        wrap.append(table);
-      }
-      function card(row) {
-        const block = el('article'),
-          title = el('div', null, 'recordName'),
-          fields = el('dl');
-        const label = el('strong');
-        label.append(content(row.cells[0]));
-        title.append(el('span', row.number), label);
-        for (let i = 1; i < row.cells.length; i++) {
-          if (!row.cells[i]?.value) continue;
-          const dd = el('dd');
-          dd.append(content(row.cells[i]));
-          fields.append(el('dt', head.cells[i]?.value || '第 ' + (i + 1) + ' 列'), dd);
-        }
-        block.append(title, fields);
-        wrap.append(block);
-      }
-      const more = el('button', '显示更多', 'moreRows');
-      const step = Math.min(60, Math.max(8, Math.floor(2000 / cols)));
-      let cursor = 0;
-      more.onclick = () => {
-        more.remove();
-        const end = Math.min(data.length, cursor + step);
-        for (; cursor < end; cursor++) asCards ? card(data[cursor]) : line(data[cursor]);
-        if (cursor < data.length) wrap.append(more);
-      };
-      more.onclick();
-      if (query && !data.length) wrap.append(el('div', '当前表中没有匹配的内容', 'fileNotice'));
-      body.replaceChildren(wrap);
-      body.scrollTo(0, 0);
+      tbody.append(fragment);
     }
-    filter.oninput = draw;
-    grid.onclick = list.onclick = (e) => {
-      manual = true;
-      cards = e.currentTarget === list;
-      draw();
+    append(Math.max(step, hit + 1));
+    if (truncated) page.append(el('p', '仅预览部分行列，完整内容请下载原件。', 'fileNotice'));
+    body.onscroll = () => {
+      if (
+        active() &&
+        cursor < rows.length &&
+        body.scrollHeight - body.scrollTop < body.clientHeight + 640
+      )
+        append(step);
     };
-    picker.onchange = choose;
-    choose();
+    if (hit >= 0) body.scrollLeft = 0;
   }
-  return { supports, open, size, download };
+  return { supports, open, size, download, extract };
 }

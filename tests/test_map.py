@@ -37,6 +37,17 @@ class GraphTests(unittest.TestCase):
             ),
         )
 
+    def test_pdf_search_reads_only_embedded_copies(self):
+        with patch("artifacts.subprocess.run") as run:
+            with self.assertRaises(ValueError):
+                artifacts.pdf_pages({"name": "web.pdf", "url": "https://example.org/p.pdf"})
+            with self.assertRaises(ValueError):
+                artifacts.pdf_pages(artifacts.packed("bad.pdf", b"broken"))
+            with patch("artifacts.os.get_exec_path", return_value=[]):
+                result = artifacts.pdf_pages(artifacts.packed("file.pdf", b"%PDF-test"))
+                self.assertEqual(result, {"pages": [], "partial": True})
+            run.assert_not_called()
+
     def test_five_more_and_close(self):
         d = self.expand()
         ids = list(c.materialize(d))

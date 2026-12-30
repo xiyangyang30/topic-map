@@ -19,7 +19,7 @@
   <a id="repo" href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看源码和安装指南">GitHub <i data-i="external"></i></a>
   <button id="newMap" data-act="new" aria-label="新建导图" title="新建导图"><i data-i="plus"></i><span>新建</span></button>
   <button id="library" class="icon" data-act="library" title="我的导图" aria-label="我的导图"><i data-i="folder"></i></button>
-  <button id="find" class="icon" title="搜索与筛选" aria-label="搜索与筛选"><i data-i="search"></i></button>
+  <button id="find" class="icon" title="搜索整张导图 (Ctrl / ⌘ K)" aria-label="搜索整张导图"><i data-i="search"></i><span>搜索</span></button>
   <button id="log" class="icon" title="讨论历程" aria-label="讨论历程"><i data-i="history"></i></button>
   <button id="more" class="icon" title="更多操作" aria-label="更多操作"><i data-i="more"></i></button>
 </header>
@@ -55,13 +55,14 @@
     <button id="fileSave" title="下载原文件" aria-label="下载原文件"><i data-i="save"></i>下载</button>
     <button class="icon" id="fileClose" title="关闭预览 (Esc)" aria-label="关闭预览" autofocus><i data-i="close"></i></button>
   </div>
-  <div id="fileOptions" hidden></div>
   <div id="fileContent" tabindex="0" aria-label="文件预览"></div>
+  <div id="workTabs" hidden role="group" aria-label="工作表"></div>
 </dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
 <script type="application/json" id="modes">@@MODES@@</script>
 <script type="application/json" id="seed">@@DATA@@</script>
 <script>@@preview.js@@</script>
+<script>@@search.js@@</script>
 <script>@@app.js@@</script>
 </body></html>

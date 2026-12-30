@@ -1555,11 +1555,9 @@ input[type='radio'] {
 }
 #fileViewer[open] { display: flex; flex-direction: column; }
 #fileViewer::backdrop { background: #19322965; backdrop-filter: blur(2px); }
-.fileBar, #fileOptions, .viewSwitch {
+.fileBar {
   display: flex;
   align-items: center;
-}
-.fileBar, #fileOptions {
   flex: none;
   padding: 12px 17px;
   border-bottom: 1px solid var(--line);
@@ -1583,22 +1581,6 @@ input[type='radio'] {
 }
 #fileSave:hover { color: white; background: var(--brand); }
 #fileClose:focus-visible { outline-offset: -2px; }
-#fileOptions { font-size: 13px; padding-block: 9px; }
-#fileOptions input, #fileOptions select {
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  padding: 5px 9px;
-  min-width: 0;
-  height: 33px;
-}
-#fileOptions input { flex: 1; max-width: 320px; }
-#fileOptions select { max-width: 35%; color: var(--brand); font-weight: 600; }
-#fileOptions input:focus, #fileOptions select:focus { outline: 2px solid #81ac9a; }
-.viewSwitch { margin-left: auto; background: var(--tint); padding: 3px; border-radius: 9px; }
-.viewSwitch button { padding: 4px 12px; color: var(--muted); border-radius: 7px; }
-.viewSwitch [aria-pressed=true] { color: var(--brand); background: white; font-weight: 650; box-shadow: 0 1px 3px #19322925; }
-.rowCount { white-space: nowrap; color: var(--muted); font-size: 12px; }
 #fileContent {
   flex: 1;
   min-height: 0;
@@ -1655,63 +1637,106 @@ input[type='radio'] {
 #fileContent th { color: var(--brand); background: #edf3ed; font-weight: 600; }
 #fileContent tr:nth-child(even) td { background: #fafbf8; }
 .reportTable :is(th,td) { min-width: 6.25em; }
-.rowTable :is(th,td):not(:first-child) { min-width: 165px; max-width: 320px; }
-.rowTable :is(th,td):nth-child(2) { min-width: 230px; }
-.rowTable th { position: sticky; left: 0; }
-.rowTable tr:first-child th { position: sticky; top: 0; left: auto; z-index: 1; }
-.rowTable tr:first-child th:first-child { left: 0; z-index: 2; }
-.rowTable th:first-child { font-size: 11px; text-align: center; }
-.rowList { padding: 14px; background: var(--paper); min-height: 100%; }
-.rowList article {
-  max-width: 770px;
-  margin: 0 auto 12px;
+#fileContent .workPage { min-height: 100%; background: #f4f5f4; }
+#fileContent .workSheet {
   background: white;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 16px;
-  box-shadow: var(--shadow);
+  table-layout: fixed;
+  line-height: 1.42;
+  font: 13px/1.45 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  color: #1e2831;
+  font-variant-numeric: tabular-nums;
+}
+#fileContent .workSheet :is(th,td) {
+  background: white;
+  padding: 5px 7px;
+  border-color: #e0e4e5;
   white-space: pre-wrap;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
 }
-.recordName { display: flex; align-items: flex-start; gap: 10px; line-height: 1.52; }
-.recordName span {
-  font: 600 11px/22px var(--body);
-  color: var(--brand);
-  background: var(--selected);
-  border-radius: 6px;
-  min-width: 22px;
+#fileContent .workSheet a { color: #105f96; text-decoration-color: #b2cbd9; text-underline-offset: 2px; }
+#fileContent .workSheet th {
+  background: #f7f8f8;
   text-align: center;
+  font: 12px/1.2 var(--body);
+  height: 26px;
+  color: #667068;
+  position: sticky;
+  left: 0;
+  z-index: 1;
 }
-.recordName strong { font-weight: 600; }
-.rowList dl {
-  border-top: 1px solid #e8ebe4;
-  margin: 12px 0 0;
-  padding-top: 12px;
-  display: grid;
-  grid-template-columns: minmax(4em,18%) 1fr;
-  gap: 10px 14px;
-  font-size: 13.5px;
-  line-height: 1.65;
+#fileContent .columnNames th { z-index: 3; top: 0; left: auto; }
+#fileContent .columnNames th:first-child { left: 0; z-index: 4; }
+#fileContent .frozenRow > * { position: sticky; top: 26px; z-index: 2; box-shadow: 0 1px 0 #c5cfd0; }
+#fileContent .frozenRow th { z-index: 3; }
+#fileContent tr.fileHit > *, #fileContent .fileHit:not(tr) { box-shadow: inset 0 0 0 999px #ffd64f3d; }
+#fileContent .fileHit:not(tr) { outline: 2px solid #d5ac3990; }
+#workTabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 9px;
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  background: #f7f8f8;
+  scrollbar-width: thin;
 }
-.rowList dt { color: var(--muted); font-weight: 550; }
-.rowList dd { margin: 0; }
-.moreRows { display: block; margin: 16px auto; padding: 8px 20px; background: var(--selected); color: var(--brand); }
+#workTabs button { border-radius: 0; font-size: 13px; padding: 10px 15px; color: var(--slate); }
+#workTabs button[aria-pressed="true"] { background: white; color: var(--brand); box-shadow: inset 0 -2px var(--brand); font-weight: 600; }
 @media (max-width: 640px) {
   #fileViewer { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
-  .fileBar, #fileOptions { padding: 10px 12px; gap: 7px; }
+  .fileBar { padding: 10px 12px; gap: 7px; }
   #fileSave { padding: 7px 9px; gap: 4px; }
-  .viewSwitch button { padding: 4px 9px; }
-  .rowList { padding: 10px; }
-  .rowList article { padding: 14px; }
   .fileReader { font-size: 14px; }
   .reportTable :is(th,td) { padding: 8px; }
+  .fileCaption strong { white-space: normal; line-height: 1.4; overflow-wrap: anywhere; max-height: 2.8em; }
+  #workTabs button { padding: 10px 12px; }
 }
 @media (max-width: 450px) {
-  .rowCount { position: absolute; right: 121px; top: 34px; font-size: 11px; }
-  #fileViewer:has(.rowCount) #fileInfo { max-width: calc(100% - 66px); }
   .fileBar .ext { display: none; }
-  .rowList dl { column-gap: 10px; }
-  #fileOptions { gap: 5px; padding: 8px; }
-  #fileOptions select { padding-inline: 5px; max-width: 33%; }
+}
+
+/* Single search entry point for the entire active map. */
+#find span {display:none}
+@media(min-width:720px) {
+  #find { width: auto; padding-inline: 10px; gap: 5px; font-size: 13px; }
+  #find span { display: inline; }
+}
+#sheet:has(#query) { height: min(760px, calc(100dvh - var(--upper) - 28px)); }
+@media(min-width:551px) and (max-width:1039px) {
+  #sheet:has(#query) { width: min(470px, calc(100vw - 28px)); }
+}
+#sheet .pad:has(#matches) { padding-top: 0; }
+.searchHead { position: sticky; top: 60px; background: white; z-index: 1; padding: 8px 0 0; }
+.searchHead label {display:flex;align-items:center;position:relative}
+.searchHead label i {position:absolute;left:10px;color:var(--muted)}
+#sheet #query { padding-left: 34px; background: #fbfcfa; }
+#sheet #query:focus { border-color: #518c75; box-shadow: 0 0 0 3px #e6f0e8; }
+.searchKinds { display:flex; gap: 2px; padding: 8px 0; border-bottom:1px solid var(--line); }
+.searchKinds button { color:var(--muted); font-size:13px; padding:5px; flex:1; border-radius:7px; }
+.searchKinds button[aria-pressed=true] { color:var(--brand); background:var(--selected);font-weight:650; }
+.searchMeta { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; }
+#sheet #filter { width:auto; font: inherit; padding:4px 2px; margin:5px 0; border:0; }
+.found { border-bottom:1px solid #e5e8e2; padding:10px 0 11px; }
+.resultPath, .resultBody { display:flex; text-align:left; width:100%; padding:4px 6px; white-space:normal; border-radius: 6px; }
+.resultPath {font-size:11.5px; color:var(--muted); justify-content:flex-start; gap:7px;}
+.resultPath span {background:var(--tint);padding:2px 6px;border-radius:4px;color:var(--slate);flex:none;}
+.resultPath b {font-weight:450;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.resultPath svg {width:13px; height:13px}
+.resultBody {flex-direction:column;align-items:flex-start;gap:3px;line-height:1.6; overflow-wrap:anywhere; }
+.resultBody:hover {background:#f7f9f6; text-decoration:none}
+.resultBody strong {font-size:14px;font-weight:650;color:var(--brand);max-width:100%;}
+.resultBody strong i {vertical-align:middle; margin-left:3px; }
+.resultBody small {color:#89612d;}
+.hitText { font-size:13px; color:#43564e; white-space:normal; max-width:100%; }
+.hitText, .resultBody strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.resultBody mark { color:#49330f; background:#ffefbd; border-radius:2px; }
+#coverage { font-size:12px; color:var(--muted); padding-block:9px; }
+.searchMore { width:100%; margin-top:12px; }
+#backToResults { font-size:12px;color:var(--brand);background:var(--selected);padding:6px 9px;}
+.matchedItem { background:#fff7dc; outline:2px solid #efdfa9; outline-offset:2px; }
+@media(max-width:550px) {
+  #sheet:has(#query) { height:calc(100dvh - 68px); }
 }
 </style></head>
 <body data-mode="demo">
@@ -1729,7 +1754,7 @@ input[type='radio'] {
   <a id="repo" href="https://github.com/xiyangyang30/topic-map" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看源码和安装指南">GitHub <i data-i="external"></i></a>
   <button id="newMap" data-act="new" aria-label="新建导图" title="新建导图"><i data-i="plus"></i><span>新建</span></button>
   <button id="library" class="icon" data-act="library" title="我的导图" aria-label="我的导图"><i data-i="folder"></i></button>
-  <button id="find" class="icon" title="搜索与筛选" aria-label="搜索与筛选"><i data-i="search"></i></button>
+  <button id="find" class="icon" title="搜索整张导图 (Ctrl / ⌘ K)" aria-label="搜索整张导图"><i data-i="search"></i><span>搜索</span></button>
   <button id="log" class="icon" title="讨论历程" aria-label="讨论历程"><i data-i="history"></i></button>
   <button id="more" class="icon" title="更多操作" aria-label="更多操作"><i data-i="more"></i></button>
 </header>
@@ -1765,8 +1790,8 @@ input[type='radio'] {
     <button id="fileSave" title="下载原文件" aria-label="下载原文件"><i data-i="save"></i>下载</button>
     <button class="icon" id="fileClose" title="关闭预览 (Esc)" aria-label="关闭预览" autofocus><i data-i="close"></i></button>
   </div>
-  <div id="fileOptions" hidden></div>
   <div id="fileContent" tabindex="0" aria-label="文件预览"></div>
+  <div id="workTabs" hidden role="group" aria-label="工作表"></div>
 </dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="upload" accept="application/json,.json" hidden>
@@ -1778,7 +1803,7 @@ input[type='radio'] {
 function createFileViewer($, webURL) {
   const dialog = $('fileViewer'),
     body = $('fileContent'),
-    tools = $('fileOptions');
+    tools = $('workTabs');
   const ext = (item) => item.name.split('.').pop().toLowerCase();
   const size = (item) => Math.max(1, Math.round((item.data.length * 0.75) / 1024)) + ' KB';
   const supports = (item) =>
@@ -1819,6 +1844,7 @@ function createFileViewer($, webURL) {
     generation++;
     if (resource) URL.revokeObjectURL(resource);
     resource = null;
+    body.onscroll = null;
     body.replaceChildren();
     tools.replaceChildren();
     tools.hidden = true;
@@ -1833,7 +1859,7 @@ function createFileViewer($, webURL) {
     info.setAttribute('role', 'status');
     body.replaceChildren(info);
   }
-  async function open(item) {
+  async function open(item, position = {}) {
     if (!supports(item)) return;
     cleanup();
     const id = generation;
@@ -1870,46 +1896,110 @@ function createFileViewer($, webURL) {
         view.onerror = failure;
         if (!pdf) view.onclick = () => view.classList.toggle('fullSize');
         caption(pdf ? '浏览器 PDF 阅读器' : '点击图片切换原始大小');
-        view.src = resource;
+        view.src = resource + (pdf && position.page ? '#page=' + Number(position.page) : '');
         body.replaceChildren(view);
         return;
       }
-      if (/^(xlsx|docx|pptx)$/.test(kind)) {
-        const archive = officeArchive(data);
-        if (kind === 'xlsx') {
-          const sheets = await workbook(archive);
-          if (active()) {
-            caption('只读预览 · ' + sheets.length + ' 个工作表');
-            spreadsheet(sheets, active);
-          }
-        } else {
-          const doc = await officeText(archive, kind);
-          if (active()) {
-            caption('正文预览 · 已简化排版');
-            body.replaceChildren(doc);
-          }
-        }
-        return;
-      }
-      const text = decode(data).replace(/\r\n?/g, '\n');
-      if (kind === 'csv' || kind === 'tsv') {
-        spreadsheet(
-          [{ name: kind.toUpperCase(), read: () => delimited(text, kind === 'csv' ? ',' : '\t') }],
-          active,
-        );
-        return;
-      }
-      const reader = el('article', null, 'fileReader');
-      if (kind === 'md') markdown(reader, text);
-      else if (kind === 'html') {
-        caption('阅读模式 · 仅显示正文和链接');
-        htmlReport(reader, text);
-      } else reader.append(el('pre', text));
+      const { sheets, reader } = await parse(kind, data);
+      if (!active()) return;
+      if (sheets) return spreadsheet(sheets, active, position);
       if (!reader.textContent.trim()) return notice('没有可预览的正文');
       body.replaceChildren(reader);
+      if (position.block != null) {
+        const hit = blocks(reader)[position.block]?.element;
+        if (hit) reveal(hit, active);
+      } else if (position.line != null) {
+        const pre = reader.querySelector('pre');
+        const lines = pre.textContent.split('\n');
+        const mark = el('mark', lines[position.line]);
+        pre.replaceChildren(
+          lines.slice(0, position.line).join('\n') + (position.line ? '\n' : ''),
+          mark,
+          '\n' + lines.slice(position.line + 1).join('\n'),
+        );
+        reveal(mark, active);
+      }
     } catch {
       failure();
     }
+  }
+  function reveal(hit, active) {
+    hit.classList.add('fileHit');
+    requestAnimationFrame(() => {
+      if (active() && hit.isConnected) hit.scrollIntoView({ block: 'center', inline: 'nearest' });
+    });
+  }
+  async function parse(kind, data) {
+    if (kind === 'xlsx') return { sheets: await workbook(officeArchive(data)) };
+    if (kind === 'docx' || kind === 'pptx')
+      return { reader: await officeText(officeArchive(data), kind) };
+    const text = decode(data).replace(/\r\n?/g, '\n');
+    if (kind === 'csv' || kind === 'tsv')
+      return {
+        sheets: [
+          { name: kind.toUpperCase(), read: () => delimited(text, kind === 'csv' ? ',' : '\t') },
+        ],
+      };
+    const reader = el('article', null, 'fileReader');
+    if (kind === 'md') markdown(reader, text);
+    else if (kind === 'html') htmlReport(reader, text);
+    else reader.append(el('pre', text));
+    return { reader };
+  }
+  // Group inline text by its actual source paragraph or row. Links are indexed, never fetched.
+  function blocks(root) {
+    const parts = new Map(),
+      walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const t = walker.currentNode,
+        parent = t.parentElement;
+      if (!t.data.trim()) continue;
+      const element =
+        parent.closest('tr') ||
+        parent.closest('h1,h2,h3,h4,h5,h6,p,li,dt,dd,pre,blockquote,div,section') ||
+        parent;
+      if (!parts.has(element)) parts.set(element, []);
+      const values = parts.get(element);
+      values.push(t.data);
+      const href = parent.closest('a')?.href;
+      if (href && href !== t.data) values.push(href);
+    }
+    return Array.from(parts, ([element, text]) => ({ element, text: text.join(' ') }));
+  }
+  async function extract(item, add, active) {
+    const kind = ext(item);
+    if (!supports(item) || /^(png|jpe?g|webp|gif|pdf)$/.test(kind)) return false;
+    const { sheets, reader } = await parse(kind, bytes(item));
+    let complete = true;
+    if (sheets) {
+      for (const [sheet, s] of sheets.entries()) {
+        if (!active()) return false;
+        if (sheets.length > 1) add(s.name, { sheet }, s.name);
+        try {
+          const { rows, truncated } = await s.read();
+          if (truncated) complete = false;
+          for (const row of rows) {
+            const text = row.cells.map((c) => c.value).join('  ');
+            const hrefs = row.cells.map((c) => c.href).filter(Boolean);
+            add(
+              [text, ...hrefs].join(' '),
+              { sheet, row: row.number },
+              s.name + ' · 第 ' + row.number + ' 行',
+            );
+          }
+        } catch {
+          complete = false;
+        }
+      }
+    } else if (reader.firstElementChild?.tagName === 'PRE' && !/^(md|html)$/.test(kind)) {
+      const lines = reader.textContent.split('\n');
+      for (let line = 0; line < Math.min(60000, lines.length); line++)
+        add(lines[line], { line }, '第 ' + (line + 1) + ' 行');
+      complete = lines.length <= 60000;
+    } else {
+      blocks(reader).forEach(({ text }, block) => add(text, { block }, ''));
+    }
+    return complete;
   }
   function decode(data) {
     if (data[0] === 255 && data[1] === 254) return new TextDecoder('utf-16le').decode(data);
@@ -2147,10 +2237,56 @@ function createFileViewer($, webURL) {
     return root;
   }
 
+  function sheetStyles(xml) {
+    if (!xml) return [];
+    function color(node) {
+      const value = attr(node, 'rgb');
+      return /^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(value) ? '#' + value.slice(-6) : '';
+    }
+    const fonts = tags(first(xml, 'fonts'), 'font'),
+      fills = tags(first(xml, 'fills'), 'fill');
+    const formats = new Map(
+      tags(xml, 'numFmt').map((n) => [attr(n, 'numFmtId'), attr(n, 'formatCode')]),
+    );
+    return tags(first(xml, 'cellXfs'), 'xf').map((xf) => {
+      const font = fonts[Number(attr(xf, 'fontId'))],
+        fill = fills[Number(attr(xf, 'fillId'))];
+      const align = first(xf, 'alignment');
+      const size = Number(attr(first(font, 'sz'), 'val'));
+      const id = attr(xf, 'numFmtId'),
+        code = formats.get(id) || '';
+      return {
+        date: (Number(id) >= 14 && Number(id) <= 17) || /y{2,4}[^a-z]*m/i.test(code),
+        percent: id === '9' || id === '10' || /^[0.]+%$/.test(code),
+        css: {
+          color: color(first(font, 'color')),
+          backgroundColor: color(first(fill, 'fgColor')),
+          fontSize: size ? Math.min(24, Math.max(9, size)) + 'pt' : '',
+          fontWeight: first(font, 'b') ? 'bold' : '',
+          fontStyle: first(font, 'i') ? 'italic' : '',
+          textAlign:
+            { left: 'left', center: 'center', right: 'right' }[attr(align, 'horizontal')] || '',
+          verticalAlign:
+            { center: 'middle', top: 'top', bottom: 'bottom' }[attr(align, 'vertical')] || '',
+        },
+      };
+    });
+  }
+  function formatNumber(text, style, date1904) {
+    if (!style || !text || !Number.isFinite(Number(text))) return text;
+    if (style.percent) return +(Number(text) * 100).toFixed(8) + '%';
+    if (!style.date || +text < 0 || +text > 2900000) return text;
+    const serial = Math.floor(Number(text));
+    if (!date1904 && serial === 60) return '1900-02-29';
+    const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, serial < 60 ? 31 : 30);
+    return new Date(epoch + serial * 86400000).toISOString().slice(0, 10);
+  }
   // Formulas are never evaluated. Read cached results and literal hyperlink labels only.
   async function workbook({ xml }) {
     const book = await xml('xl/workbook.xml');
     const paths = rels(await xml('xl/_rels/workbook.xml.rels'));
+    const styles = sheetStyles(await xml('xl/styles.xml', true));
+    const date1904 = /^(1|true)$/.test(attr(first(book, 'workbookPr'), 'date1904'));
     const strings = tags(await xml('xl/sharedStrings.xml', true), 'si').map(rich);
     const sheets = tags(book, 'sheet').filter(
       (s) => !['hidden', 'veryHidden'].includes(attr(s, 'state')),
@@ -2170,6 +2306,18 @@ function createFileViewer($, webURL) {
             for (const h of tags(doc, 'hyperlink'))
               hyperlinks.set(attr(h, 'ref'), refs.get(relId(h)));
           }
+          const widths = [];
+          for (const col of tags(doc, 'col')) {
+            const w = Number(attr(col, 'width'));
+            if (!w) continue;
+            for (
+              let i = Math.max(1, Number(attr(col, 'min')));
+              i <= Math.min(256, Number(attr(col, 'max')));
+              i++
+            )
+              widths[i - 1] = Math.max(48, Math.min(560, 7 * w + 5));
+          }
+          const freeze = attr(first(doc, 'pane'), 'ySplit') === '1';
           const rows = [];
           let truncated = false,
             count = 0,
@@ -2202,12 +2350,23 @@ function createFileViewer($, webURL) {
               );
               if (m) value = m[2].replaceAll('""', '"');
               else if (formula && !value) value = '=' + formula;
+              const style = styles[Number(attr(cell, 's') || 0)];
+              if (!type || type === 'n') value = formatNumber(value, style, date1904);
               if ((characters += value.length) > 8000000) throw Error();
-              cells[index] = { value, href: m ? m[1].replaceAll('""', '"') : hyperlinks.get(ref) };
+              cells[index] = {
+                value,
+                style,
+                href: m ? m[1].replaceAll('""', '"') : hyperlinks.get(ref),
+              };
             }
-            if (cells.length) rows.push({ number: attr(row, 'r') || rows.length + 1, cells });
+            if (cells.length)
+              rows.push({
+                number: attr(row, 'r') || rows.length + 1,
+                height: Math.min(450, Number(attr(row, 'ht'))) || 0,
+                cells,
+              });
           }
-          return { rows, truncated };
+          return { rows, truncated, widths, freeze };
         },
       };
     });
@@ -2245,123 +2404,570 @@ function createFileViewer($, webURL) {
     return { rows, truncated };
   }
 
-  function spreadsheet(sheets, active) {
-    const picker = el('select'),
-      filter = el('input'),
-      mode = el('div', null, 'viewSwitch');
-    picker.setAttribute('aria-label', '工作表');
-    sheets.forEach(({ name }, i) => picker.add(new Option(name, String(i))));
-    picker.hidden = sheets.length === 1;
-    filter.type = 'search';
-    filter.placeholder = '搜索当前表';
-    filter.setAttribute('aria-label', '搜索当前表');
-    const grid = el('button', '表格'),
-      list = el('button', '卡片');
-    mode.append(grid, list);
-    tools.append(picker, filter, mode);
-    tools.hidden = false;
-    let version = 0,
-      rows = [],
-      truncated = false,
-      cards = false,
-      manual = false;
-    const tally = el('span', null, 'rowCount');
-    tally.setAttribute('role', 'status');
-    tools.append(tally);
-    async function choose() {
-      const current = ++version;
-      filter.disabled = true;
-      filter.value = '';
-      grid.disabled = list.disabled = true;
-      rows = [];
-      tally.textContent = '';
-      notice('正在读取表格…');
+  function spreadsheet(sheets, active, position) {
+    const initial = sheets[position.sheet] ? position.sheet : 0;
+    let version = 0;
+    const tabs = sheets.map(({ name }, i) => {
+      const tab = el('button', name);
+      tab.onclick = () => choose(i);
+      tools.append(tab);
+      return tab;
+    });
+    tools.hidden = sheets.length < 2;
+    async function choose(index, target) {
+      const request = ++version;
+      tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+      if (tabs.length > 1) tabs[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      notice('正在读取工作表…');
       try {
-        const result = await sheets[Number(picker.value)].read();
-        if (!active() || current !== version) return;
-        ({ rows, truncated } = result);
-        if (!rows.length) return notice('这张表中没有可显示的数据');
-        if (!manual) cards = body.clientWidth < 760 && rows[0].cells.length >= 3 && rows.length > 1;
-        filter.disabled = grid.disabled = false;
-        list.disabled = rows.length < 2;
-        draw();
+        const result = await sheets[index].read();
+        if (!active() || request !== version) return;
+        if (!result.rows.length) return notice('这张工作表没有数据');
+        drawSheet(result, target, () => active() && request === version);
       } catch {
-        if (active() && current === version) notice('无法读取这张表，请切换工作表或下载原件。');
+        if (active() && request === version) notice('这张工作表无法预览，可下载原件查看。');
       }
     }
-    function draw() {
-      if (!rows.length) return;
-      const asCards = cards && rows.length > 1;
-      grid.setAttribute('aria-pressed', String(!asCards));
-      list.setAttribute('aria-pressed', String(asCards));
-      const head = rows[0],
-        cols = rows.reduce((n, row) => Math.max(n, row.cells.length), 0);
-      const query = filter.value.trim().toLowerCase();
-      const data = rows
-        .slice(1)
-        .filter((row) => !query || row.cells.some((c) => c.value.toLowerCase().includes(query)));
-      tally.textContent = (query ? data.length + ' / ' : '') + Math.max(0, rows.length - 1) + ' 条';
-      const wrap = el('div', null, asCards ? 'rowList' : 'rowTable');
-      if (truncated)
-        wrap.append(el('p', '文件较大，仅显示部分行列。下载原件可查看完整内容。', 'fileNotice'));
-      const table = el('table');
-      function content(c) {
-        return link(c?.value || '', c?.href || c?.value);
-      }
-      function line(row, header = false) {
-        const tr = el('tr');
-        tr.append(el('th', row.number));
+    choose(initial, position.row);
+  }
+  function drawSheet({ rows, truncated, widths = [], freeze = false }, target, active) {
+    const cols = rows.reduce((n, row) => Math.max(n, row.cells.length), 0);
+    const page = el('div', null, 'workPage'),
+      table = el('table', null, 'workSheet');
+    const sizes = Array.from({ length: cols }, (_, i) => widths[i] || 158);
+    const width = sizes.reduce((a, b) => a + b, 0);
+    // Keep the file's column proportions without shrinking text to fit a narrow panel.
+    const scale = Math.min(1, Math.max(0.83, (body.clientWidth - 46) / width));
+    const group = el('colgroup');
+    for (const w of [40, ...sizes.map((w) => w * scale)]) {
+      const col = el('col');
+      col.style.width = w + 'px';
+      group.append(col);
+    }
+    table.style.width = Math.ceil(40 + width * scale) + 'px';
+    table.append(group);
+    const letters = el('tr', null, 'columnNames');
+    letters.append(el('th', ''));
+    for (let i = 0; i < cols; i++) {
+      let name = '';
+      for (let j = i + 1; j > 0; j = Math.floor((j - 1) / 26))
+        name = String.fromCharCode(65 + ((j - 1) % 26)) + name;
+      letters.append(el('th', name));
+    }
+    table.createTHead().append(letters);
+    const tbody = table.createTBody();
+    page.append(table);
+    body.replaceChildren(page);
+    body.scrollTo(0, 0);
+    let cursor = 0;
+    const hit = target != null ? rows.findIndex((row) => row.number === target) : -1;
+    const step = Math.max(16, Math.min(150, Math.floor(3500 / cols)));
+    function append(count) {
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(rows.length, cursor + count);
+      for (; cursor < end; cursor++) {
+        const row = rows[cursor],
+          tr = el('tr');
+        if (!cursor && freeze) tr.className = 'frozenRow';
+        if (row.height) tr.style.height = row.height + 'pt';
+        const th = el('th', row.number);
+        th.scope = 'row';
+        tr.append(th);
         for (let i = 0; i < cols; i++) {
-          const cell = el(header ? 'th' : 'td');
-          cell.append(content(row.cells[i]));
+          const c = row.cells[i],
+            cell = el('td');
+          if (c) {
+            if (c.style) Object.assign(cell.style, c.style.css);
+            cell.append(link(c.value, c.href || c.value));
+          }
           tr.append(cell);
         }
-        table.append(tr);
+        fragment.append(tr);
+        if (cursor === hit) reveal(tr, active);
       }
-      if (!asCards) {
-        line(head, true);
-        wrap.append(table);
-      }
-      function card(row) {
-        const block = el('article'),
-          title = el('div', null, 'recordName'),
-          fields = el('dl');
-        const label = el('strong');
-        label.append(content(row.cells[0]));
-        title.append(el('span', row.number), label);
-        for (let i = 1; i < row.cells.length; i++) {
-          if (!row.cells[i]?.value) continue;
-          const dd = el('dd');
-          dd.append(content(row.cells[i]));
-          fields.append(el('dt', head.cells[i]?.value || '第 ' + (i + 1) + ' 列'), dd);
-        }
-        block.append(title, fields);
-        wrap.append(block);
-      }
-      const more = el('button', '显示更多', 'moreRows');
-      const step = Math.min(60, Math.max(8, Math.floor(2000 / cols)));
-      let cursor = 0;
-      more.onclick = () => {
-        more.remove();
-        const end = Math.min(data.length, cursor + step);
-        for (; cursor < end; cursor++) asCards ? card(data[cursor]) : line(data[cursor]);
-        if (cursor < data.length) wrap.append(more);
-      };
-      more.onclick();
-      if (query && !data.length) wrap.append(el('div', '当前表中没有匹配的内容', 'fileNotice'));
-      body.replaceChildren(wrap);
-      body.scrollTo(0, 0);
+      tbody.append(fragment);
     }
-    filter.oninput = draw;
-    grid.onclick = list.onclick = (e) => {
-      manual = true;
-      cards = e.currentTarget === list;
-      draw();
+    append(Math.max(step, hit + 1));
+    if (truncated) page.append(el('p', '仅预览部分行列，完整内容请下载原件。', 'fileNotice'));
+    body.onscroll = () => {
+      if (
+        active() &&
+        cursor < rows.length &&
+        body.scrollHeight - body.scrollTop < body.clientHeight + 640
+      )
+        append(step);
     };
-    picker.onchange = choose;
-    choose();
+    if (hit >= 0) body.scrollLeft = 0;
   }
-  return { supports, open, size, download };
+  return { supports, open, size, download, extract };
+}
+</script>
+<script>'use strict';
+
+// Local search only. Aliases are alternatives for retrieval, never rewrites of the source.
+function createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, historyFor }) {
+  const fold = (s) =>
+    s
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, '');
+  const common = [
+    '妈妈 母亲 母方 老妈 母体 maternal mother mothers mom mum',
+    '爸爸 父亲 父方 老爸 father paternal dad',
+    '家长 父母 双亲 parents parental',
+    '孩子 子女 子代 儿女 后代 offspring children',
+    '婴儿 宝宝 婴幼儿 婴孩 婴孩儿 infant infancy baby',
+    '成年 成人 adulthood adult',
+    '小时候 儿时 童年 儿童期 childhood',
+    '孕期 怀孕期间 妊娠期 妊娠期间 怀孕 pregnancy prenatal',
+    '围产期 围生期 围出生期 出生前后 perinatal',
+    '抽烟 吸烟 吸菸 抽菸 吸煙 抽煙 抽香烟 smoking smoke smoker smokers',
+    '被动吸烟 二手烟 二手菸 环境烟草烟雾 secondhandsmoke passivesmoking',
+    '饮酒 喝酒 饮用酒精 drinking alcohol',
+    '喂母乳 母乳喂养 母乳哺育 哺乳 母乳 breastfeeding breastfed',
+    '血压高 高血压 hypertension hypertensive',
+    '糖尿病 diabetes',
+    '肥胖 肥胖症 obesity',
+    '心血管 cardiovascular',
+    '脑卒中 中风 卒中 stroke',
+    '恶性肿瘤 癌症 癌病 cancer malignancy',
+    '肿瘤 肿瘤性疾病 neoplasm tumor tumour',
+    '睡觉 睡眠 sleep',
+    '睡不着 失眠 insomnia',
+    '睡眠呼吸暂停 睡眠呼吸中止 sleepapnea sleepapnoea',
+    '眼病 眼部疾病 眼科疾病',
+    '心脏 心脏病学 cardiac heart',
+    '肾脏 renal kidney',
+    '疾病 病症 疾患 disease illness',
+    '健康 health',
+    '性别 sex gender',
+    '高血糖 血糖高 hyperglycemia',
+    '抑郁 抑郁症 depression',
+    '食道 食管 esophagus oesophagus',
+    '出生体重 出生时体重 birthweight',
+    'ukb ukbiobank 英国生物银行 英国生物样本库',
+    '全基因组关联研究 gwas',
+    '体质指数 身体质量指数 bmi',
+    '文献 论文 文章 研究论文 paper article publication',
+    '期刊 杂志 journal',
+    '综述 文献综述 review',
+    '检索 搜索 查找 查新 查询 search',
+    '引用 引文 参考文献 citation references',
+    '研究 科研 research study',
+    '课题 选题 研究方向 研究主题 topic',
+    '队列 cohort',
+    '横断面 横截面 crosssectional',
+    '随访 追踪 followup',
+    '关联 相关性 联系 association',
+    '交互作用 交互效应 交互 interaction',
+    '影响 效应 effect impact',
+    '结局 结果 终点 outcome endpoint',
+    '暴露 exposure',
+    '机制 机理 原理 mechanism',
+    '风险 危险性 risk',
+    '数据资料 数据 data',
+    '分析 解析 analysis',
+    '统计方法 分析方法 统计学方法',
+    '样本量 样本数 样本大小 样本规模 samplesize',
+    '数据库 资料库 database',
+    '摘要 简介 abstract',
+    '结论 总结 小结 归纳 conclusion summary',
+    '方案 计划 规划 策划 plan',
+    '策略 战略 strategy',
+    '目标 目的 goal objective',
+    '建议 推荐 提议 suggestion recommendation',
+    '好处 优点 优势 利益 benefit',
+    '坏处 缺点 劣势 弊端 drawback',
+    '问题 难题 疑问 question issue',
+    '想法 思路 点子 创意 灵感 idea',
+    '挑选 筛选 选择 选取',
+    '备选 候选 替代方案 alternative',
+    '结束 终止 停止 中止 放弃',
+    '暂缓 搁置 推迟 延期',
+    '理由 原因 缘由 reason cause',
+    '开始 启动 开启 start',
+    '完成 已完成 done',
+    '下一步 后续 待办 任务 todo',
+    '时间安排 日程 排期 时间表 schedule',
+    '截止日期 截止时间 最后期限 deadline',
+    '成本 费用 预算 花费 开销 支出 经费 价钱 价格 多少钱 budget cost price expenses',
+    '收入 收益 营收 revenue income',
+    '购买 买入 采购 purchase buy',
+    '用户 使用者 user',
+    '需求 要求 诉求 requirement',
+    '产品 商品 product',
+    '设计 design',
+    '开发 编程 写代码 coding',
+    '错误 报错 故障 缺陷 bug error',
+    '修复 修正 修补 fix',
+    '优化 改善 改进 提升',
+    '界面 页面 ui interface',
+    '使用体验 用户体验 ux',
+    '配色 颜色 色彩 color colour',
+    '文档 文件 附件 产物 file document attachment',
+    '工作簿 电子表格 excel xlsx',
+    '表格 数据表 表单 spreadsheet',
+    '幻灯片 演示文稿 ppt powerpoint pptx',
+    'word docx',
+    'markdown md',
+    'python py',
+    '网址 链接 网页 url link',
+    '照片 图片 相片 图像 image photo',
+    '视频 影片 video',
+    '音乐 乐曲 music',
+    '播客 podcast',
+    '录音 录制 收音 recording',
+    '试录 试播 试听',
+    '声音 声响 audio sound',
+    '片头 开场 开头 开场白 引子 opening',
+    '故事 情节 剧情 story',
+    '朋友 好友 伙伴 friend',
+    '菜市场 菜场 农贸市场 集市',
+    '早上 清晨 早晨 晨间 morning',
+    '夜晚 晚上 夜间 night',
+    '旅行 旅游 出游 出行 旅程 trip travel',
+    '路线 线路 路径 route',
+    '住宿 酒店 宾馆 hotel',
+    '餐厅 饭店 餐馆 restaurant',
+    '吃饭 用餐 就餐',
+    '锻炼 运动 体育活动 身体活动 exercise',
+    '工作 职业 job career',
+    '学习 研习 自学 learning',
+    '考试 测验 考核 exam',
+    '学校 校园 school',
+    '老师 教师 教员 teacher',
+    '课程 学科 course',
+    '人工智能 ai 人工智慧',
+    '机器学习 ml machinelearning',
+    '大语言模型 大模型 llm',
+  ];
+  let dictionary, phrases;
+  function configure(background = '') {
+    dictionary = new Map();
+    const add = (words) => {
+      const terms = words.map(fold).filter(Boolean);
+      if (terms.length < 2) return;
+      const alternatives = [...new Set(terms.flatMap((s) => dictionary.get(s) || [s]))];
+      for (const term of alternatives) dictionary.set(term, alternatives);
+    };
+    for (const group of common) add(group.split(' '));
+    // Optional map-specific vocabulary belongs to its existing background, not global preferences.
+    for (const line of background.split('\n')) {
+      const group = /^\s*(?:近义词|同义词|别名|aliases)\s*[:：](.*)$/i.exec(line);
+      if (group) add(group[1].split(/[=＝、,，|]/));
+    }
+    // Only normalized letters and digits reach the pattern. Prefer the longest phrase.
+    phrases = new RegExp(
+      [...dictionary.keys()]
+        .filter((s) => /\p{Script=Han}/u.test(s) && s.length > 1)
+        .sort((a, b) => b.length - a.length)
+        .join('|'),
+      'gu',
+    );
+  }
+  function tokens(source) {
+    const raw = source
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[a-z0-9]*\d[a-z0-9]*(?:[._/-][a-z0-9]+)+/gi, fold);
+    const full = fold(raw),
+      keywords = [];
+    if (dictionary.has(full)) return { full, parts: [full] };
+    for (const term of raw.replace(/(\p{Script=Han}+)/gu, ' $1 ').match(/[\p{L}\p{N}]+/gu) || []) {
+      if (dictionary.has(term) || !/\p{Script=Han}/u.test(term)) {
+        keywords.push(term);
+        continue;
+      }
+      let start = 0;
+      const other = (part) => {
+        const word = part.replace(/^[的与和及]|[的与和及]$/g, '');
+        if (word) keywords.push(word);
+      };
+      for (const hit of term.matchAll(phrases)) {
+        other(term.slice(start, hit.index));
+        keywords.push(hit[0]);
+        start = hit.index + hit[0].length;
+      }
+      other(term.slice(start));
+    }
+    return { full, parts: [...new Set(keywords)] };
+  }
+  // At most one substitution, missing character, extra character or transposed pair.
+  // Numbers, identifiers with digits, and short tokens must match exactly.
+  function nearby(word, text) {
+    const n = word.length;
+    if (n > 28 || n < (/\p{Script=Han}/u.test(word) ? 3 : 5) || /\d/u.test(word)) return null;
+    const mid = n >> 1;
+    for (const [piece, offset] of [
+      [word.slice(0, mid), 0],
+      [word.slice(mid), mid],
+    ]) {
+      let pos = -1,
+        attempts = 0;
+      while ((pos = text.indexOf(piece, pos + 1)) >= 0 && attempts++ < 200) {
+        for (const shift of [0, -1, 1]) {
+          const at = pos - offset + shift;
+          if (at < 0 || at + n - 1 > text.length) continue;
+          let i = 0;
+          while (i < n && word[i] === text[at + i]) i++;
+          if (i === n) return { at, len: n };
+          const rest = word.slice(i + 1);
+          if (text.startsWith(rest, at + i + 1) && at + n <= text.length) return { at, len: n };
+          if (text.startsWith(rest, at + i)) return { at, len: n - 1 };
+          if (text.startsWith(word.slice(i), at + i + 1)) return { at, len: n + 1 };
+          if (
+            word[i + 1] === text[at + i] &&
+            word[i] === text[at + i + 1] &&
+            text.startsWith(word.slice(i + 2), at + i + 2)
+          )
+            return { at, len: n };
+        }
+      }
+    }
+    return null;
+  }
+  function match(q, text, fuzzy = false) {
+    const exact = text.indexOf(q.full);
+    if (exact !== -1)
+      return {
+        score: text === q.full ? 160 : exact === 0 ? 128 : 118,
+        spans: [{ at: exact, len: q.full.length }],
+      };
+    if (!q.parts.length) return;
+    if (fuzzy && q.parts.length > 1) {
+      const joined = nearby(q.full, text);
+      if (joined) return { score: 30, spans: [joined], typo: true };
+    }
+    const spans = [];
+    let related = false,
+      typo = false;
+    for (const term of q.parts) {
+      let at = text.indexOf(term),
+        len = term.length;
+      if (at === -1 && dictionary.has(term)) {
+        for (const alt of dictionary.get(term)) {
+          const pos = text.indexOf(alt);
+          if (pos >= 0 && (at < 0 || pos < at)) {
+            at = pos;
+            len = alt.length;
+            related = true;
+          }
+        }
+      }
+      if (at < 0) {
+        if (!fuzzy || typo) return;
+        const hit = nearby(term, text);
+        if (!hit) return;
+        typo = true;
+        spans.push(hit);
+      } else spans.push({ at, len });
+    }
+    spans.sort((a, b) => a.at - b.at);
+    const spread = spans.at(-1).at + spans.at(-1).len - spans[0].at;
+    return {
+      score: (typo ? 12 : related ? 65 : 96) + Math.max(0, 15 - Math.floor(spread / 2)),
+      spans,
+      related,
+      typo,
+    };
+  }
+
+  function makeIndex(doc, items) {
+    const records = [],
+      jobs = [],
+      originals = new Map();
+    const add = (n, kind, title, text, more = {}) => {
+      if (!text?.trim()) return;
+      records.push({ n, kind, title, text, norm: fold(text), ...more });
+    };
+    for (const [ei, e] of doc.events.entries())
+      (e.artifacts || []).forEach((file, ai) => originals.set(file, { ei, ai }));
+    for (const n of items.values()) {
+      const logs = historyFor(n.id);
+      const fields = [
+        n.label,
+        n.reason,
+        n.next,
+        n.group,
+        n.state,
+        n.source,
+        n.id === '@' ? doc.background : null,
+        ...(n.via || []).map((id) => items.get(id)?.label),
+      ];
+      add(n, '节点', n.label, fields.filter(Boolean).join('\n'), { heading: fold(n.label) });
+      const seen = new Set();
+      for (const e of logs) {
+        const own = owner(e) === n.id;
+        const changed = e.changes.find((x) => x.id === n.id);
+        const note = own
+          ? [e.question, e.answer, e.summary, e.groupDecision?.reason]
+          : [changed?.label, changed?.reason, changed?.next, changed?.source, changed?.state];
+        const record = [...new Set(note.filter(Boolean))].join('\n');
+        if (!record || seen.has(record)) continue;
+        seen.add(record);
+        add(
+          n,
+          '讨论',
+          n.label,
+          [record, e.stage, e.recorded?.slice(0, 10)].filter(Boolean).join(' '),
+          { event: e },
+        );
+      }
+      for (const file of collectOutputs(n, logs)) {
+        if (file.url) {
+          const url = webURL(file.url);
+          if (url)
+            add(n, '链接', file.name, file.name + ' ' + url, { url, heading: fold(file.name) });
+          continue;
+        }
+        add(n, '附件', file.name, [file.name, file.path].filter(Boolean).join(' '), {
+          file,
+          heading: fold(file.name),
+        });
+        if (typeof file.data === 'string' && file.data)
+          jobs.push({ file, n, ref: originals.get(file) });
+      }
+    }
+    return { doc, records, jobs, unread: 0, done: false };
+  }
+  async function indexFiles(index, active, update) {
+    const { doc, jobs, records } = index;
+    for (const { file, n, ref } of jobs) {
+      if (!active()) return;
+      const add = (text, position, location) => {
+        if (text?.trim())
+          records.push({
+            n,
+            kind: '附件',
+            file,
+            title: file.name,
+            text,
+            norm: fold(text),
+            location,
+            position,
+          });
+      };
+      try {
+        if (live && ref && /\.pdf$/i.test(file.name)) {
+          const result = await post({
+            action: 'pdf-text',
+            base: doc.events.length,
+            anchor: n.id,
+            ...ref,
+          });
+          result.pages.forEach((s, i) => add(s, { page: i + 1 }, '第 ' + (i + 1) + ' 页'));
+          if (result.partial || !result.pages.some((s) => s.trim())) index.unread++;
+        } else if (!(await viewer.extract(file, add, active))) index.unread++;
+      } catch {
+        index.unread++;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    index.done = true;
+    if (active()) update();
+  }
+  function results(index, query, category, state) {
+    const q = tokens(query),
+      found = [];
+    if (!q.full) return found;
+    const eligible = (r) => (!state || state === r.n.state) && (!category || category === r.kind);
+    function run(fuzzy) {
+      for (const record of index.records) {
+        if (!eligible(record)) continue;
+        const hit = match(q, record.norm, fuzzy);
+        if (!hit) continue;
+        if (record.heading?.includes(q.full)) hit.score += record.heading === q.full ? 98 : 58;
+        else if (record.heading && match(q, record.heading, fuzzy)) hit.score += 36;
+        if (record.kind === '节点') hit.score += 14;
+        if (record.kind === '链接') hit.score += 5;
+        found.push({ ...hit, record });
+      }
+    }
+    run(false);
+    if (
+      !found.length &&
+      index.done &&
+      q.parts.length <= 6 &&
+      q.full.length >= 3 &&
+      q.full.length <= 32
+    )
+      run(true);
+    return found.sort((a, b) => b.score - a.score || a.record.text.length - b.record.text.length);
+  }
+  // Convert folded offsets back to the untouched source, including its punctuation and fullwidth forms.
+  function excerpt(text, spans) {
+    const out = document.createDocumentFragment(),
+      ranges = [];
+    let pos = 0,
+      at = 0,
+      first = 0;
+    for (const char of text) {
+      const next = pos + fold(char).length;
+      if (next > pos) {
+        while (first < spans.length && spans[first].at + spans[first].len <= pos) first++;
+        if (first >= spans.length) break;
+        const s = spans[first];
+        if (next > s.at) {
+          if (!ranges[first]) ranges[first] = [at, at];
+          ranges[first][1] = at + char.length;
+        }
+      }
+      pos = next;
+      at += char.length;
+    }
+    const highlights = ranges.filter(Boolean);
+    if (!highlights.length) {
+      out.append(text.slice(0, 90));
+      return out;
+    }
+    let cursor = Math.max(0, highlights[0][0] - 20);
+    if (cursor) out.append('…');
+    const show = highlights.slice(0, 5);
+    for (const [begin, end] of show) {
+      if (begin - cursor > 40) {
+        out.append(text.slice(cursor, cursor + 12), ' … ');
+        cursor = begin - 14;
+      }
+      out.append(text.slice(cursor, begin));
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(begin, end);
+      out.append(mark);
+      cursor = end;
+    }
+    out.append(text.slice(cursor, cursor + 50) + (text.length > cursor + 50 ? '…' : ''));
+    return out;
+  }
+  let cache;
+  function prepare(doc, items, render) {
+    if (cache?.doc === doc) {
+      cache.update = render;
+      return cache;
+    }
+    configure(doc.background);
+    const index = makeIndex(doc, items);
+    cache = index;
+    index.update = render;
+    if (!index.jobs.length) index.done = true;
+    else
+      setTimeout(
+        () =>
+          indexFiles(
+            index,
+            () => index === cache,
+            () => index.update(),
+          ),
+        0,
+      );
+    return index;
+  }
+  return {
+    prepare,
+    results,
+    excerpt,
+    invalidate: () => {
+      cache = null;
+    },
+  };
 }
 </script>
 <script>'use strict';
@@ -2611,6 +3217,7 @@ function createFileViewer($, webURL) {
     for (const i of removed) for (const child of kids.get(i) || []) removed.add(child);
     return removed;
   }
+  let finder, refreshSearch;
   function index(d, persist = false) {
     if (
       d.schema !== 1 ||
@@ -2718,6 +3325,7 @@ function createFileViewer($, webURL) {
     };
     focus = nearest(focus);
     selected = nearest(selected);
+    finder?.invalidate();
     doc = d;
     items = map;
     children = kids;
@@ -3155,12 +3763,14 @@ function createFileViewer($, webURL) {
     if (!n.kids.length) details();
   }
   function hide() {
+    refreshSearch = null;
     resetComposer();
     $('popup').hidden = true;
     $('sheet').hidden = true;
     document.body.classList.remove('inspect');
   }
   function sheet(name, html, actions = '') {
+    refreshSearch = null;
     $('dock').classList.remove('near');
     $('toast').hidden = true;
     $('popup').hidden = true;
@@ -3316,6 +3926,7 @@ function createFileViewer($, webURL) {
     return results.sort((a, b) => Number(!a.data) - Number(!b.data));
   }
   const viewer = createFileViewer($, webURL);
+  finder = createMapSearch({ viewer, post, live, webURL, collectOutputs, owner, historyFor });
   function outputRow(item, index) {
     const label = item.url ? '网址' : item.path ? '路径' : item.name.split('.').pop().toUpperCase();
     const preview = viewer.supports(item);
@@ -3482,38 +4093,199 @@ function createFileViewer($, webURL) {
           .join(''),
     );
   }
-  function search(filter = '') {
+  function search(filter = '', restore = {}) {
+    const categories = ['全部', '节点', '讨论', '链接', '附件'];
+    let category = restore.category || '',
+      limit = restore.limit || 30;
+    const choices = categories
+      .map((c) => `<button data-kind="${c === '全部' ? '' : c}">${c}</button>`)
+      .join('');
+    const statusOptions = availableStates(null, true)
+      .map((k) => '<option>' + k + '</option>')
+      .join('');
     sheet(
-      '查找方向',
-      `<input id="query" aria-label="搜索" placeholder="搜索标题、说明、下一步或问答"><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${availableStates(
-        null,
-        true,
-      )
-        .map((k) => '<option>' + k + '</option>')
-        .join('')}</select><div id="matches"></div>`,
+      '搜索整张导图',
+      `<div class="searchHead">
+        <label>${icon('search')}<input id="query" type="search" maxlength="160" aria-label="搜索整张导图" placeholder="搜索节点、问答、文献和附件" autocomplete="off"></label>
+        <div class="searchKinds" role="group" aria-label="搜索范围">${choices}</div>
+        <div class="searchMeta"><span id="totalHits" role="status"></span><select id="filter" aria-label="筛选状态"><option value="">所有状态</option>${statusOptions}</select></div>
+      </div><div id="matches"></div><div id="coverage"></div>`,
     );
-    function match() {
-      const query = $('query').value.trim().toLowerCase(),
-        state = $('filter').value;
-      const logs = new Set(
-        edits.done
-          .filter((e) => e.question && (e.question + e.answer).toLowerCase().includes(query))
-          .map(owner),
-      );
-      const result = [...items.values()].filter(
-        (n) =>
-          (real(n.id) || (query && logs.has(n.id))) &&
-          (!state || n.state === state) &&
-          ([n.label, n.group, n.next, n.reason].join(' ').toLowerCase().includes(query) ||
-            logs.has(n.id)),
-      );
-      $('matches').innerHTML = result.map(row).join('') || '<p class="muted">没有符合的方向</p>';
+    const query = $('query'),
+      state = $('filter'),
+      list = $('matches'),
+      panel = $('sheet');
+    query.value = restore.query || '';
+    state.value = filter;
+    const current = () => !panel.hidden && $('query') === query;
+    let index = finder.prepare(doc, items, render);
+    refreshSearch = () => {
+      index = finder.prepare(doc, items, render);
+      panel.dataset.rev = doc.events.length;
+      render();
+    };
+    function go(r) {
+      const saved = { query: query.value, category, limit, scroll: panel.scrollTop };
+      locate(r.n.id);
+      if (panel.hidden) details();
+      const back = document.createElement('button');
+      back.id = 'backToResults';
+      back.innerHTML = icon('back') + '返回搜索结果';
+      back.onclick = () => search(state.value, saved);
+      panel.querySelector('.heading').prepend(back);
+      let target = null;
+      if (r.file || r.url) {
+        const i = collectOutputs(r.n, historyFor(r.n.id)).findIndex(
+          (f) =>
+            f === r.file || (r.url && f.url === r.url) || (r.file?.path && r.file.path === f.path),
+        );
+        target = panel.querySelectorAll('.artifact')[i];
+      } else if (r.event) {
+        const log = historyFor(r.n.id).filter((e) => !e.thread || e.answer);
+        target =
+          (r.event.syncId && panel.querySelector('.answer-card')) ||
+          panel.querySelectorAll('.entry')[log.indexOf(r.event)];
+      }
+      if (target) {
+        target.classList.add('matchedItem');
+        requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
+      }
     }
-    $('filter').value = filter;
-    $('filter').onchange = match;
-    $('query').oninput = match;
-    match();
-    $('query').focus();
+    function hitView(hit) {
+      const r = hit.record,
+        n = r.n;
+      const path = [];
+      for (let i = n; i; i = items.get(i.parent)) path.unshift(i.label);
+      const block = document.createElement('div');
+      block.className = 'found';
+      const meta = document.createElement('button');
+      meta.className = 'resultPath';
+      meta.title = '前往节点 · ' + path.join(' › ');
+      meta.innerHTML =
+        '<span>' +
+        esc(r.kind) +
+        '</span><b>' +
+        esc(path.slice(-2).join(' › ')) +
+        '</b>' +
+        icon('right');
+      meta.onclick = () => go(r);
+      const open = document.createElement(r.url ? 'a' : 'button');
+      open.className = 'resultBody';
+      if (r.url) {
+        open.href = r.url;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+      } else if (r.file && viewer.supports(r.file)) {
+        open.onclick = () => viewer.open(r.file, r.position);
+      } else open.onclick = () => go(r);
+      const title = document.createElement('strong');
+      title.textContent = r.title;
+      if (r.url) title.insertAdjacentHTML('beforeend', icon('external'));
+      open.append(title);
+      const note = [r.location, hit.typo ? '近似拼写' : hit.related ? '近义匹配' : '']
+        .filter(Boolean)
+        .join(' · ');
+      if (note) {
+        const source = document.createElement('small');
+        source.textContent = note;
+        open.append(source);
+      }
+      if (hit.spans) {
+        const summary = document.createElement('span');
+        summary.className = 'hitText';
+        summary.append(finder.excerpt(r.text, hit.spans));
+        if (r.text !== r.title) open.append(summary);
+        else title.replaceChildren(finder.excerpt(r.text, hit.spans));
+      }
+      block.append(meta, open);
+      return block;
+    }
+    function render() {
+      if (!current()) return;
+      const q = query.value.trim();
+      for (const b of panel.querySelectorAll('[data-kind]'))
+        b.setAttribute('aria-pressed', String(category === b.dataset.kind));
+      list.replaceChildren();
+      const pending = !index.done;
+      $('coverage').textContent = index.unread
+        ? index.unread + ' 份附件只检索了文件名或部分正文。'
+        : '';
+      if (!q && (!category || category === '节点')) {
+        const nodes = [...items.values()].filter(
+          (n) => real(n.id) && (!state.value || n.state === state.value),
+        );
+        $('totalHits').textContent = nodes.length + ' 个节点';
+        list.innerHTML = nodes.map(row).join('') || '<p class="muted">没有符合的节点</p>';
+        for (const b of list.querySelectorAll('[data-go]'))
+          b.onclick = (e) => {
+            e.stopPropagation();
+            go({ n: items.get(b.dataset.go) });
+          };
+        return;
+      }
+      const hits = q
+        ? finder.results(index, q, category, state.value)
+        : index.records
+            .filter(
+              (r) =>
+                r.kind === category && !r.position && (!state.value || r.n.state === state.value),
+            )
+            .map((record) => ({ record }));
+      $('totalHits').textContent = hits.length + ' 条结果' + (pending ? ' · 正在读取附件' : '');
+      for (const hit of hits.slice(0, limit)) list.append(hitView(hit));
+      if (hits.length > limit) {
+        const more = document.createElement('button');
+        more.className = 'secondary searchMore';
+        more.textContent = '显示更多结果';
+        more.onclick = () => {
+          const top = panel.scrollTop;
+          limit += 30;
+          render();
+          panel.scrollTop = top;
+        };
+        list.append(more);
+      }
+      if (!hits.length)
+        list.innerHTML =
+          '<p class="muted">' +
+          (pending ? '正在读取附件…' : '没有匹配结果，试试更短的词或用空格分隔关键词。') +
+          '</p>';
+    }
+    function reset() {
+      limit = 30;
+      panel.scrollTop = 0;
+      render();
+    }
+    for (const b of panel.querySelectorAll('[data-kind]'))
+      b.onclick = () => {
+        category = b.dataset.kind;
+        reset();
+      };
+    state.onchange = reset;
+    query.oninput = reset;
+    query.onkeydown = (e) => {
+      if (e.isComposing) return;
+      const first = list.querySelector('.resultBody,.item');
+      if (e.key === 'Enter' && first) {
+        e.preventDefault();
+        first.click();
+      }
+      if (e.key === 'ArrowDown' && first) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    list.onkeydown = (e) => {
+      if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      const options = [...list.querySelectorAll('.resultBody,.item')];
+      const i = options.indexOf(e.target);
+      if (i < 0) return;
+      e.preventDefault();
+      (e.key === 'ArrowUp' ? options[i - 1] || query : options[i + 1] || e.target).focus();
+    };
+    render();
+    query.focus({ preventScroll: true });
+    panel.scrollTop = restore.scroll || 0;
   }
   function removable(n) {
     return real(n.id) && !items.get(n.parent)?.frozen;
@@ -3802,7 +4574,7 @@ function createFileViewer($, webURL) {
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '7' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '8' },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -3858,8 +4630,9 @@ function createFileViewer($, webURL) {
   async function historyStep(op) {
     if (writing || busy) throw Error('请先等待当前操作完成');
     if (
-      !$('sheet').hidden &&
-      $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
+        !$('sheet').hidden &&
+        !refreshSearch &&
+        $('sheet').querySelector('input,textarea,select,.actions [data-act="confirm-remove"]')
     ) {
       toast('请先完成或取消面板中的操作');
       return;
@@ -3870,7 +4643,8 @@ function createFileViewer($, webURL) {
     writing = true;
     try {
       const e = await write({ action: op, anchor: R }, base);
-      hide();
+      if (refreshSearch) refreshSearch();
+      else hide();
       const id = target.remove?.id ?? target.anchor ?? target.changes[0]?.id;
       if (id && items.has(id)) {
         const parent = items.get(id).parent ?? R;
@@ -4152,7 +4926,8 @@ function createFileViewer($, webURL) {
         const e = d.events.at(-1);
         const oldSelection = selected;
         index(d);
-        if (oldSelection !== selected) hide();
+        if (refreshSearch) refreshSearch();
+        else if (oldSelection !== selected) hide();
         if (e.anchor && items.has(e.anchor) && selected === e.anchor && view === 'branch')
           focus = e.anchor;
         draw();
@@ -4265,7 +5040,7 @@ function createFileViewer($, webURL) {
           rule +
           item('fit', 'fit', '适应画布', 'F') +
           item('reset', 'route', '整理布局') +
-          item('find', 'search', '搜索方向', '/') +
+          item('find', 'search', '搜索整张导图', 'Ctrl K') +
           item('history', 'history', '讨论历程')
         );
       case 'exportFiles':
@@ -4430,7 +5205,8 @@ function createFileViewer($, webURL) {
         (live
           ? '<p>追问建分支会把问答保存在新节点。若有多个独立想法，它们会在下面并列展开。选择智能分支时，多个方向会直接在原节点下展开。只回答会把这一轮留在原节点。</p>'
           : '<p>这个页面在浏览器里运行，先根据问题生成标题。选中新节点，点「复制提问」交给 AI，再用「导入回答」接回来。有多个方向时点「从列表提取方向」。</p>') +
-        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。表格可切换工作表、搜索和逐条阅读。按 Esc 返回节点。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
+        '<h3>文件与链接</h3><p>点文件名在本地预览，点右侧箭头下载原件。Excel 在页底切换工作表。按 Esc 关闭预览。一次最多添加 4 MB。仅有路径的记录可复制路径，需添加原文件后才能预览。</p>' +
+        '<h3>全图搜索</h3><p>按 Ctrl / ⌘ K 或点顶部放大镜。用空格分隔关键词，可匹配常见近义表达。点文件结果查看原文，点上方节点路径返回所在分支。</p>' +
         '<h3>菜单与画布</h3><p>点左上角打开菜单。文件管理导入与附件，编辑里可以手动批量添加分支，视图里可以切换布局。拖动空白平移，滚轮缩放，按 F 适应窗口。</p>' +
         '<h3>撤销和终止</h3><p>按 Delete 或点删除，选择是否保留下级。Ctrl / ⌘ + Z 撤销，加 Shift 重做。终止会保留分支和理由，随时可以重启。</p>' +
         '<h3>分享与备份</h3><p>Markdown 只含当前标题与状态。JSON 含附件与完整历史，包括已移除内容，请妥善保管。</p>' +
@@ -4916,7 +5692,18 @@ function createFileViewer($, webURL) {
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.defaultPrevented || $('fileViewer').open) return;
+    if (e.isComposing || e.defaultPrevented) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('fileViewer').open) $('fileViewer').close();
+      if (!$('sheet').hidden && $('query')) {
+        $('query').focus();
+        $('query').select();
+      } else if ($('sheet').hidden || !$('sheet').querySelector('input,textarea,select')) search();
+      else toast('请先完成当前编辑');
+      return;
+    }
+    if ($('fileViewer').open) return;
     if (e.key === 'Escape') {
       hide();
       return;
