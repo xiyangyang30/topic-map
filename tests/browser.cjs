@@ -653,6 +653,115 @@ const cli = (...args) =>
       cli('stop', 'newtest');
       await fresh.close();
     }
+    // The static page requires explicit opt-in. No browser speech services are used by tests.
+    const talk = await browser.newPage({ viewport: { width: 340, height: 700 } });
+    talk.setDefaultTimeout(4500);
+    talk.on('pageerror', (e) => errors.push(e.message));
+    await talk.addInitScript(() => {
+      window.recognitions = [];
+      window.SpeechRecognition = class {
+        start() {
+          window.recognitions.push(this);
+          this.onstart();
+        }
+        emit(text, final = true) {
+          const result = [{ transcript: text }];
+          result.isFinal = final;
+          this.onresult({ results: [result] });
+        }
+        stop() {
+          this.onend();
+        }
+        abort() {
+          this.aborted = true;
+        }
+      };
+      window.spoken = [];
+      window.SpeechSynthesisUtterance = class {
+        constructor(text) {
+          this.text = text;
+        }
+      };
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+          cancel: () => {
+            window.canceled = true;
+          },
+          getVoices: () => [
+            { lang: 'zh-CN', localService: false },
+            { lang: 'zh-CN', localService: true },
+          ],
+          speak: (line) => window.spoken.push([line.text, line.voice.localService]),
+        },
+      });
+    });
+    const touch = (selector) => talk.locator(selector).first().click();
+    await talk.goto(pageURL);
+    await talk.fill('#input', '原有草稿');
+    await touch('#mic');
+    assert.ok(await talk.isVisible('#voiceNotice'));
+    assert.equal(await talk.evaluate(() => window.recognitions.length), 0);
+    await touch('#voiceFinish');
+    await talk.evaluate(() => window.recognitions.at(-1).emit('临时文字', false));
+    assert.ok((await talk.inputValue('#input')).includes('临时文字'));
+    assert.ok(await talk.locator('#voiceBar').evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await talk.keyboard.press('Escape');
+    await talk.evaluate(() => {
+      if (window.recognitions[0].onresult) window.recognitions[0].emit('过期文字');
+      window.recognitions[0].onend?.();
+    });
+    assert.equal(await talk.inputValue('#input'), '原有草稿');
+    await touch('#mic');
+    await talk.evaluate(() => window.recognitions.at(-1).onerror({ error: 'not-allowed' }));
+    assert.ok((await talk.innerText('#toast')).includes('麦克风权限'));
+    assert.equal(await talk.inputValue('#input'), '原有草稿');
+    await talk.locator('#input').evaluate((el) => el.setSelectionRange(2, 4));
+    await touch('#mic');
+    await talk.evaluate(() => window.recognitions.at(-1).emit('内容'));
+    await touch('#voiceFinish');
+    assert.equal(await talk.inputValue('#input'), '原有内容');
+    await touch('#mic');
+    await touch('[data-id="voices"]');
+    assert.ok(await talk.isHidden('#voiceBar'));
+    assert.equal(await talk.inputValue('#input'), '');
+    await touch('.node.root');
+    await touch('#listen');
+    assert.deepEqual(await talk.evaluate(() => window.spoken.map((p) => p[1])), [true]);
+    await talk.keyboard.press('Escape');
+    assert.ok(await talk.evaluate(() => window.canceled));
+    await touch('#focusMode');
+    assert.equal(await talk.inputValue('#input'), '原有内容');
+    await talk.fill('#input', '');
+    await touch('#mic');
+    await talk.evaluate(() => window.recognitions.at(-1).emit('如何设计第一期开场？'));
+    await touch('#voiceSend');
+    await talk.waitForSelector('.node:has-text("设计第一期开场")');
+    assert.equal(await talk.locator('.node:has-text("设计第一期开场")').count(), 1);
+    await talk.close();
+    const audioEndpoint = url + 'transcribe';
+    const headers = {
+      Origin: new URL(url).origin,
+      'X-Topic-Map': '10',
+      'Content-Type': 'application/octet-stream',
+    };
+    for (const change of [
+      { Origin: 'https://example.org' },
+      { 'X-Topic-Map': 'old' },
+      { 'Content-Type': 'application/json' },
+    ]) {
+      const response = await p.request.post(audioEndpoint, {
+        headers: { ...headers, ...change },
+        data: Buffer.alloc(8),
+      });
+      assert.equal(response.status(), 403);
+    }
+    assert.equal(
+      (await p.request.post(audioEndpoint, { headers, data: Buffer.alloc(8) })).status(),
+      400,
+    );
+    console.log(
+      'PASS: voice opt-in, draft safety, cancellation, permission errors, direct follow-up, local readout and protected audio endpoint',
+    );
     assert.deepEqual(errors, []);
     console.log(
       'PASS: live + Pages, undo/redo, deletion scopes, shortcuts, draft isolation, export roundtrip, multi-map, layouts and guarded sync',

@@ -35,6 +35,23 @@
 
 **怎样判断是否分支**　例如回答里有五种节目形式、一段设备提醒和参考链接，导图应生成五个方向。提醒与来源留在回答里。独立本机模式会核对每个选项对应的原文片段。通过 MCP 和当前对话回写时，提供 `excerpt` 也会做这项检查。网页导入按列表结构和标题筛选，保存前仍可手动修改。规则无法保证理解所有语境。
 
+### 说出追问，听取回答
+
+点追问框右侧的麦克风，说完点 **转成文字**，可以先修改再发送。也可以点 **↑** 直接提交。每次最多 90 秒，到时只填入文字。**取消** 或 Esc 会恢复原草稿，切换节点或离开页面会停止录音。节点详情里的 **朗读** 使用[设备本地语音](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService)播放本节点的最新回答，没有回答时读节点说明。可随时点停止。
+
+**本机离线识别**　可选。用启动导图的同一个 Python 环境在仓库目录执行一次下列命令，然后刷新本地实时页。首次升级旧版本时重新运行 `live` 并打开新地址。
+
+```sh
+python -X utf8 scripts/voice.py install
+python -X utf8 scripts/voice.py check
+```
+
+安装需要联网、pip 和兼容的 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) 二进制包。[SenseVoice 量化模型](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)约 239 MB，安装时核对校验值。语音组件单独放在 `~/.topic-map/voice`。首次识别时需要加载模型。录音经当前导图的本机地址交给 CPU 识别，Topic Map 不保存音频，识别失败时不会切换到在线服务。提交后，文字和键入的问题走同一条路径，包括所选节点、分支方式及原有的首次发送确认。
+
+**网页演示、离线 HTML 或未安装模型的实时页**　支持时提供[浏览器中文听写](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition)。浏览器可能将音频发给在线服务，首次使用前会提示。涉及隐私的内容建议使用上面的本机离线识别。静态页的 ↑ 只保存追问，不会联系 Codex。
+
+录音需要[麦克风权限](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)。若内嵌窗口无法录音，可在支持录音的浏览器中打开同一个本机网址，或在输入框使用系统听写（Windows 为 Win + H）。
+
 ### 文件与链接
 
 - 节点详情自动收集本节点回答中的网页链接、MCP 附件和本机生成的文件。点「添加」可手动附上文件或网址。文件名相同但内容不同的版本会分别保留。

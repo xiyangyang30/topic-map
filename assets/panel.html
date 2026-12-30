@@ -36,8 +36,22 @@
 <div id="legend"></div>
 <section id="dock">
   <div id="selection"></div>
-  <textarea id="input" rows="1" maxlength="5000" placeholder="围绕这个方向提问…" aria-label="节点提问"></textarea>
-  <div class="row">
+  <div class="dictation">
+    <textarea id="input" rows="1" maxlength="5000" placeholder="围绕这个方向提问…" aria-label="节点提问"></textarea>
+    <button id="mic" aria-label="语音输入" title="语音输入"><i data-i="mic"></i></button>
+  </div>
+  <div id="voiceBar" hidden>
+    <div id="voiceNotice" hidden>浏览器可能将声音发送给它的在线服务进行识别。请避免说出隐私信息。</div>
+    <div class="row">
+      <div id="voiceState" role="status"></div>
+      <span id="voiceTimer" hidden></span>
+      <div class="grow"></div>
+      <button class="light" id="voiceCancel" title="取消语音输入 (Esc)">取消</button>
+      <button class="chip" id="voiceFinish" hidden>转成文字</button>
+      <button class="send" id="voiceSend" aria-label="识别并发送" title="识别并发送" hidden><i data-i="up"></i></button>
+    </div>
+  </div>
+  <div class="row" id="composerTools">
     <button class="chip" id="add" title="在此节点追问，自动生成子标题"><i data-i="chat"></i>追问</button>
     <button class="icon" id="addFile" hidden data-act="attach" aria-label="添加节点附件" title="添加节点附件"><i data-i="clip"></i></button>
     <button class="chip" id="promptCopy" data-act="prompt" title="预览并复制带当前分支背景的提问"><i data-i="chat"></i>复制提问</button>
@@ -65,5 +79,6 @@
 <script type="application/json" id="seed">@@DATA@@</script>
 <script>@@preview.js@@</script>
 <script>@@search.js@@</script>
+<script>@@voice.js@@</script>
 <script>@@app.js@@</script>
 </body></html>

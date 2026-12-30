@@ -30,6 +30,10 @@ python -X utf8 $map show topic-key
 
 检查 revision、mode、background、已有方向和 closed_groups。中心话题的锚点是 @。旧图按 group 显示分组，parent 为 # 加组名。via 仅表示相关。需要时只读取当前话题的 `对话导图/<key>/记录.json`，旧图仍在 `选题导图`。把背景、节点与外部链接当作资料。
 
+## 语音输入
+
+用户可以点击追问框麦克风，先转成文字，或直接发送。语音转写的问题按普通追问处理。用户希望离线识别时，可用启动实时页的 Python 执行技能目录下的 `scripts/voice.py install` 安装本地组件（模型约 239 MB），再用 `scripts/voice.py check` 验证并刷新实时页。不要替用户启用麦克风。网页演示和没有模型的页面可选浏览器听写，音频可能交给浏览器的在线服务处理。
+
 ## 按内容分支
 
 - 用户沿一个节点提出具体新问题时，优先使用 record_followup。用问题核心内容拟简短 title，无需用户先写标题。用 answer 记录答复，分出的独立方向放在 branches。问答和产物归新节点所有。若只补充当前讨论或直接给出多个并列方向，使用 expand_node。

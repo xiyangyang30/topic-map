@@ -32,6 +32,9 @@
   const shapes = {
     clip: 'M20 10 10 20a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L8 18a2 2 0 0 1-3-3l10-10',
     check: 'M5 12l4 4L19 6',
+    mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
+    speaker: 'M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
+    square: 'M6 6h12v12H6Z',
     down: 'M6 9l6 6 6-6',
     up: 'M12 20V4m-7 7 7-7 7 7',
     right: 'M9 5l7 7-7 7',
@@ -96,6 +99,8 @@
     opened = new Set([R]),
     drafts = new Map(),
     undoReply = null;
+  const apiVersion = '10';
+  const voice = createVoice({ $, icon, toast, room, target: () => selected, version: apiVersion });
   let camera = { x: 0, y: 0, z: 1 },
     pointer = null,
     moved = false,
@@ -355,6 +360,7 @@
     };
     if (!map.has(focus)) focusOn(nearest(focus));
     for (const set of [closed, opened]) for (const k of set) if (!map.has(k)) set.delete(k);
+    if (!map.has(selected) || map.get(selected).frozen) voice.stop();
     selected = nearest(selected);
     finder?.invalidate();
     doc = d;
@@ -790,12 +796,16 @@
     else transform();
   }
   function select(id) {
+    if (selected !== id || items.get(id).frozen) voice.stop();
     if (selected !== id) resetComposer();
     if (selected !== id) drafts.set(selected, $('input').value);
     selected = id;
     const n = items.get(id);
-    $('input').value = drafts.get(id) || '';
-    $('input').style.height = 'auto';
+    if (!voice.active()) {
+      $('input').value = drafts.get(id) || '';
+      $('input').style.height = 'auto';
+      $('mic').disabled = n.frozen;
+    }
     document
       .querySelectorAll('.node')
       .forEach((el) => el.classList.toggle('chosen', el.dataset.id === id));
@@ -881,6 +891,7 @@
     if (!n.kids.length) details();
   }
   function hide() {
+    voice.stop();
     refreshSearch = null;
     resetComposer();
     $('popup').hidden = true;
@@ -888,6 +899,7 @@
     document.body.classList.remove('inspect');
   }
   function sheet(name, html, actions = '') {
+    voice.stop();
     refreshSearch = null;
     $('dock').classList.remove('near');
     $('toast').hidden = true;
@@ -1196,6 +1208,11 @@
         act('add', '手动添加') +
         (n.kids.length ? act('enter', '聚焦') : '');
     sheet('节点详情', extra, actions);
+    voice.bindRead(
+      $('sheet').querySelector('.heading'),
+      latest?.answer || n.reason || (i === R ? doc.background : ''),
+      !!latest,
+    );
     bindFiles(outputs);
   }
   function history() {
@@ -1767,7 +1784,7 @@
   async function post(payload) {
     const res = await fetch('./write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': '9' },
+      headers: { 'Content-Type': 'application/json', 'X-Topic-Map': apiVersion },
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -2013,7 +2030,7 @@
     }
   }
   async function ask() {
-    if (busy || items.get(selected).frozen) return;
+    if (voice.active() || busy || items.get(selected).frozen) return;
     const question = $('input').value.trim(),
       count = $('count').value,
       anchor = selected,
@@ -2126,7 +2143,13 @@
         draw();
         const target = owner(e);
         if (connected && e.syncId && items.has(target)) {
-          if (selected === e.anchor && $('sheet').hidden && !$('input').value.trim() && e.thread)
+          if (
+            !voice.active() &&
+            selected === e.anchor &&
+            $('sheet').hidden &&
+            !$('input').value.trim() &&
+            e.thread
+          )
             locate(target);
           toast(
             '已回写 · ' + cut(title(target), 18),
@@ -2587,6 +2610,7 @@
       index(last);
       throw e;
     }
+    voice.stop();
     offsets.clear();
     closed.clear();
     drafts.clear();
@@ -2898,6 +2922,7 @@
     }
     if ($('fileViewer').open) return;
     if (e.key === 'Escape') {
+      if (voice.active()) return $('voiceCancel').click();
       hide();
       return;
     }

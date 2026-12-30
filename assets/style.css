@@ -640,6 +640,72 @@ body[data-mode='demo'] #repo {
   max-height: 91px;
   background: transparent;
 }
+.dictation {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dictation #input {
+  flex: 1;
+  min-width: 0;
+}
+#mic {
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  color: var(--brand);
+}
+#mic:hover:not(:disabled) {
+  background: var(--selected);
+}
+#mic svg {
+  width: 19px;
+  height: 19px;
+}
+#mic.recording {
+  color: var(--danger);
+  background: #faeee7;
+  box-shadow: 0 0 0 var(--level, 0px) #b64c3617;
+}
+#mic.recording svg, #listen.playing svg {
+  fill: currentColor;
+}
+#voiceBar .row {
+  min-height: 33px;
+  gap: 5px;
+}
+#voiceState, #voiceTimer {
+  color: var(--brand);
+  white-space: nowrap;
+}
+#voiceNotice {
+  font-size: 12px;
+  color: var(--slate);
+  padding: 0 4px 6px;
+}
+#voiceFinish, #listen {
+  color: var(--brand);
+  background: var(--selected);
+  font-weight: 550;
+}
+#listen {
+  margin-left: auto;
+  margin-right: 8px;
+  font-size: 12px;
+  padding: 4px 9px;
+}
+#sheet .heading #listen + button {
+  margin-left: 0;
+}
+#listen svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 390px) {
+  #voiceBar .row { gap: 3px; }
+  #voiceCancel, #voiceFinish { padding: 0 6px; }
+  #voiceTimer { font-size: 11px; }
+}
 #input::placeholder {
   color: #717b75;
 }

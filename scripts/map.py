@@ -21,9 +21,10 @@ import bridge
 import core as c
 import engine
 import thread_client
+import voice
 from core import directory, encode, load, locked, put, read, require, view
 
-VERSION = 9
+VERSION = 10
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -67,7 +68,8 @@ def serve(loc, thread=None):
                 (
                     "Content-Security-Policy",
                     (
-                        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                        "default-src 'none'; script-src 'self' 'unsafe-inline'; "
+                        "style-src 'unsafe-inline'; worker-src 'self'; "
                         "img-src blob:; frame-src blob:; connect-src 'self'; base-uri 'none'; "
                         "form-action 'none'; frame-ancestors 'none'"
                     ),
@@ -86,6 +88,7 @@ def serve(loc, thread=None):
                 prefix + "data",
                 prefix + "ping",
                 prefix + "connection",
+                prefix + "capture.js",
             ):
                 return self.send_error(404)
             server.active = time.monotonic()
@@ -94,8 +97,17 @@ def serve(loc, thread=None):
                     return self.reply(200, "topic-map", "text/plain")
                 if self.path.endswith("/connection"):
                     return self.reply(200, link.info() if link else {})
+                if self.path == prefix + "capture.js":
+                    script = (c.HOME / "assets" / "capture.js").read_text("utf8")
+                    return self.reply(200, script, "text/javascript")
                 if self.path == prefix:
                     page = view(load(loc), "live")
+                    if voice.available():
+                        page = page.replace(
+                            '<body data-mode="live"',
+                            '<body data-mode="live" data-dictation="local"',
+                            1,
+                        )
                     if link:
                         page = page.replace(
                             '<body data-mode="live"',
@@ -114,17 +126,32 @@ def serve(loc, thread=None):
                 self.send_error(503)
 
         def do_POST(self):
+            audio = self.path == prefix + "transcribe"
+            expected = "application/octet-stream" if audio else "application/json"
             if (
                 self.headers.get("Host") != addr
-                or self.path != prefix + "write"
+                or (not audio and self.path != prefix + "write")
                 or self.headers.get("Origin") != "http://" + addr
                 or self.headers.get("X-Topic-Map") != str(VERSION)
-                or self.headers.get_content_type() != "application/json"
+                or self.headers.get_content_type() != expected
             ):
                 return self.reply(403, {"error": "不接受跨站请求"})
             server.active = time.monotonic()
             try:
                 size = int(self.headers.get("Content-Length", "0"))
+                if audio:
+                    require(voice.available(), "请先安装本机语音识别模型")
+                    require(0 < size <= voice.MAX_BYTES and not size % 2, "录音长度不正确")
+                    self.connection.settimeout(15)
+                    pcm = self.rfile.read(size)
+                    require(len(pcm) == size, "录音不完整")
+                    try:
+                        text = voice.transcribe(pcm)
+                    except ValueError:
+                        raise
+                    except (ImportError, OSError, RuntimeError, AttributeError):
+                        return self.reply(503, {"error": "本地识别失败，请检查语音模型"})
+                    return self.reply(200, {"text": text})
                 require(0 < size <= 6500000, "数据过大或为空")
                 obj = json.loads(self.rfile.read(size))
                 base = obj["base"]

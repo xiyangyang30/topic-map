@@ -1,6 +1,6 @@
 [project]
 name = "topic-map-local"
-version = "0.9.0"
+version = "0.10.0"
 description = "A local-first map for branching conversations, ideas, plans and decisions."
 requires-python = ">=3.10"
 dependencies = ["mcp>=1.14,<2"]

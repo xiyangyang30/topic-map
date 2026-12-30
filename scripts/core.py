@@ -526,7 +526,7 @@ def load(loc):
 
 def view(d, mode="offline"):
     body = (HOME / "assets" / "panel.html").read_text("utf8")
-    for name in ("style.css", "preview.js", "search.js", "app.js"):
+    for name in ("style.css", "preview.js", "search.js", "voice.js", "app.js"):
         body = body.replace("@@" + name + "@@", (HOME / "assets" / name).read_text("utf8"))
     data = encode(d).replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     return (
